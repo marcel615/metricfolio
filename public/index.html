@@ -9,14 +9,19 @@
 </head>
 <body>
   <aside>
-    <a class="brand" href="/"><span aria-hidden="true">▥</span> Metricfolio</a>
-    <label for="filter">저장된 보고서 <span id="count"></span></label>
-    <input id="filter" type="search" placeholder="보고서 검색">
-    <nav id="reports" aria-label="저장된 보고서"></nav>
-    <a class="guide" href="/agent" target="_blank" rel="noopener">에이전트 연결 안내 ↗</a>
+    <div class="rail-header">
+      <a class="brand" href="/"><span class="wordmark-icon" aria-hidden="true">M</span> Metricfolio</a>
+      <button id="library-toggle" type="button" class="secondary" aria-controls="library" aria-expanded="false">보고서 목록</button>
+    </div>
+    <div id="library" class="library">
+      <label for="filter">저장된 보고서 <span id="count"></span></label>
+      <input id="filter" type="search" placeholder="보고서 검색">
+      <nav id="reports" aria-label="저장된 보고서"></nav>
+      <a class="guide" href="/agent" target="_blank" rel="noopener">에이전트 연결 안내 <span aria-hidden="true">↗</span></a>
+    </div>
   </aside>
   <main>
-    <header class="top"><span>분석 작업 공간</span><button id="import">＋ JSON 가져오기</button>
+    <header class="top"><span class="top-label">보고서</span><button id="import"><span aria-hidden="true">＋</span> JSON 가져오기</button>
       <input type="file" id="file" accept=".json,application/json" hidden></header>
     <p id="status" role="status" hidden></p>
     <article id="view" aria-busy="true"></article>

@@ -1,3 +1,5 @@
+import { chartSeries, renderPlot } from './charts.js';
+
 const get = selector => document.querySelector(selector);
 const view = get('#view');
 const path = '/api/v1/reports';
@@ -40,7 +42,7 @@ function navigation() {
     const link = el('a');
     link.href = url(report.id);
     if (report.id === active) link.setAttribute('aria-current', 'page');
-    link.append(el('strong', '', report.title), el('small', '', report.series));
+    link.append(el('strong', '', report.title));
     nav.append(link);
   }
   if (!nav.children.length) nav.append(el('p', '', search ? '검색 결과가 없습니다.' : '저장된 보고서가 없습니다.'));
@@ -58,7 +60,11 @@ function table(title, columns, rows) {
   const body = result.createTBody();
   for (const row of rows) {
     const entry = body.insertRow();
-    for (const value of row) entry.insertCell().textContent = show(value);
+    for (const value of row) {
+      const cell = entry.insertCell();
+      cell.textContent = show(value);
+      if (typeof value === 'number') cell.classList.add('number');
+    }
   }
   if (!rows.length) scroll.append(el('p', 'copy', '표시할 행이 없습니다.'));
   scroll.append(result);
@@ -75,99 +81,50 @@ function cards(items) {
   }
   return group;
 }
-function draw(canvas, block) {
-  const width = canvas.clientWidth;
-  if (width < 60) return;
-  const bar = block.type === 'bar';
-  const height = bar ? Math.max(108, block.points.length * 41 + 20) : 222;
-  const scale = devicePixelRatio || 1;
-  canvas.width = width * scale;
-  canvas.height = height * scale;
-  const ctx = canvas.getContext('2d');
-  ctx.scale(scale, scale);
-  ctx.font = '12px system-ui';
-  ctx.fillStyle = '#465d66';
-  const values = block.points.map(point => point.value).filter(value => value !== null);
-  if (!values.length) {
-    ctx.fillText('표시할 측정값이 없습니다.', 4, 25);
-    return;
-  }
-  const low = Math.min(0, ...values);
-  const high = Math.max(0, ...values);
-  const range = high - low || 1;
-  const grid = (x1, y1, x2, y2, color) => {
-    ctx.strokeStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
-  };
-  const ink = '#16796a';
-  if (bar) {
-    const left = Math.min(165, width * 0.36);
-    const right = Math.min(105, width * 0.25);
-    const x = value => left + (value - low) / range * (width - left - right);
-    grid(x(0), 5, x(0), height - 12, '#ccd9d8');
-    block.points.forEach(({ label, value }, index) => {
-      const y = 24 + index * 41;
-      ctx.fillStyle = '#465d66';
-      ctx.fillText(label, 0, y + 4, left - 7);
-      if (value !== null) {
-        ctx.fillStyle = ink;
-        ctx.fillRect(Math.min(x(0), x(value)), y - 8, Math.max(Math.abs(x(value) - x(0)), 2), 16);
-      }
-      ctx.fillStyle = '#465d66';
-      ctx.fillText(measure(value, block.unit), Math.max(x(0), x(value)) + 6, y + 4, right - 7);
-    });
-    return;
-  }
-  const plotY = value => 14 + (1 - (value - low) / range) * (height - 50);
-  const plotX = index => 57 + (block.points.length === 1 ? 0.5 : index / (block.points.length - 1)) * (width - 84);
-  for (let tick = 0; tick <= 4; tick++) {
-    const value = low + range * tick / 4;
-    const y = plotY(value);
-    grid(52, y, width - 7, y, '#dce6e3');
-    ctx.fillText(show(value), 0, y + 4, 46);
-  }
-  let previous;
-  const step = Math.max(1, Math.ceil(block.points.length / (width < 460 ? 3 : 6)));
-  block.points.forEach(({ label, value }, index) => {
-    const x = plotX(index);
-    if (index % step === 0) {
-      ctx.fillStyle = '#465d66';
-      ctx.fillText(label, x - 20, height - 10, 42);
-    }
-    if (value === null) {
-      previous = undefined;
-      return;
-    }
-    const y = plotY(value);
-    if (previous) grid(previous.x, previous.y, x, y, ink);
-    ctx.beginPath();
-    ctx.fillStyle = ink;
-    ctx.arc(x, y, 4, 0, Math.PI * 2);
-    ctx.fill();
-    previous = { x, y };
-  });
-}
 function chart(block) {
-  const section = el('div');
-  const canvas = el('canvas');
-  canvas.setAttribute('aria-hidden', 'true');
-  const details = el('details');
-  details.append(el('summary', '', '차트 데이터 보기'),
-    table(block.title, ['구분', block.unit || '값'], block.points.map(point => [point.label, point.value])));
-  section.append(canvas, details);
-  new ResizeObserver(() => draw(canvas, block)).observe(section);
-  return section;
+  const { labels, series } = chartSeries(block);
+  const container = el('div', 'chart');
+  const details = el('details', 'chart-data');
+  const columns = ['구분', ...series.map(item => item.label)];
+  const rows = labels.map((label, index) => [label, ...series.map(item => item.values[index])]);
+  const unit = block.unit ? `단위 ${block.unit}` : '';
+  if (unit) container.append(el('p', 'chart-unit', unit));
+  details.append(el('summary', '', '차트 데이터 보기'), table(block.title, columns, rows));
+  container.append(renderPlot(block.type, labels, series, show, value => measure(value, block.unit)), details);
+  return container;
 }
+
+function analysis(block) {
+  const group = el('div', 'analysis-items');
+  for (const item of block.items) {
+    const entry = el('div', 'analysis-item');
+    const description = el('div', 'analysis-description');
+    description.append(el('p', 'copy', item.body));
+    if (item.evidence) {
+      const evidence = el('div', 'evidence');
+      evidence.append(el('span', 'evidence-label', '근거'), el('p', '', item.evidence));
+      description.append(evidence);
+    }
+    entry.append(el('h3', '', item.heading), description);
+    group.append(entry);
+  }
+  return group;
+}
+
 function renderBlock(block) {
-  const panel = el('section', `panel ${block.span === 'half' ? 'half' : ''} ${block.type === 'metrics' ? 'metric-panel' : ''}`);
+  const panel = el('section', 'panel');
+  if (block.span === 'half') panel.classList.add('half');
+  if (block.type === 'metrics') panel.classList.add('metric-panel');
+  if (block.type === 'analysis') {
+    panel.classList.add('analysis-panel');
+    if (block.emphasis) panel.classList.add('emphasis');
+  }
   panel.append(el('h2', '', block.title));
   if (block.type === 'metrics') panel.append(cards(block.items));
   if (block.type === 'table') panel.append(table(block.title, block.columns, block.rows));
   if (block.type === 'bar' || block.type === 'line') panel.append(chart(block));
   if (block.type === 'text') panel.append(el('p', 'copy', block.body));
+  if (block.type === 'analysis') panel.append(analysis(block));
   return panel;
 }
 async function comparison(report) {
@@ -179,17 +136,24 @@ async function comparison(report) {
   label.htmlFor = 'baseline';
   const select = el('select');
   select.id = 'baseline';
+  const placeholder = el('option', '', '기준 보고서를 선택하세요');
+  placeholder.value = '';
+  placeholder.disabled = true;
+  select.append(placeholder);
   for (const candidate of candidates) {
     const option = el('option', '', candidate.title);
     option.value = candidate.id;
     select.append(option);
   }
   const baseline = params.get('baseline');
-  if (candidates.some(candidate => candidate.id === baseline)) select.value = baseline;
-  form.append(label, select, el('button', 'secondary', '비교'));
+  select.value = candidates.some(candidate => candidate.id === baseline) ? baseline : '';
+  const submit = el('button', 'secondary', '비교');
+  submit.disabled = !select.value;
+  select.addEventListener('change', () => { submit.disabled = !select.value; });
+  form.append(label, select, submit);
   form.addEventListener('submit', event => {
     event.preventDefault();
-    location.href = url(report.id, select.value);
+    if (select.value) location.href = url(report.id, select.value);
   });
   section.append(form);
   view.append(section);
@@ -217,6 +181,11 @@ function notice(message) {
   get('#status').hidden = false;
   get('#status').textContent = message;
 }
+get('#library-toggle').addEventListener('click', event => {
+  const open = get('aside').classList.toggle('library-open');
+  event.currentTarget.setAttribute('aria-expanded', String(open));
+  if (open) get('#filter').focus();
+});
 get('#filter').addEventListener('input', navigation);
 get('#import').addEventListener('click', () => get('#file').click());
 get('#file').addEventListener('change', async event => {

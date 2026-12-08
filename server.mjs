@@ -11,6 +11,7 @@ const dbPath = resolve(process.env.METRICFOLIO_DB ?? fileURLToPath(new URL('data
 const assets = new Map([
   ['/', ['public/index.html', 'text/html']],
   ['/app.js', ['public/app.js', 'text/javascript']],
+  ['/charts.js', ['public/charts.js', 'text/javascript']],
   ['/style.css', ['public/style.css', 'text/css']],
   ['/agent', ['AGENTS.md', 'text/plain']],
   ['/api/v1/example', ['examples/example.json', 'application/json']]

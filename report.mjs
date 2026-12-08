@@ -16,6 +16,28 @@ function check(condition, path, expectation) {
   if (!condition) throw new InputError(400, `${path}: ${expectation}`);
 }
 
+function validateChart(block, path) {
+  check(unit(block.unit), `${path}.unit`, 'expected a unit');
+  if (block.points !== undefined) {
+    check(array(block.points, 1, 50) &&
+      block.points.every(point => object(point) && text(point.label, 80) && number(point.value)),
+    `${path}.points`, 'expected 1–50 labeled points with numeric or null values');
+    return;
+  }
+  check(array(block.labels, 1, 50) && block.labels.every(label => text(label, 80)),
+    `${path}.labels`, 'expected 1–50 category labels');
+  check(array(block.series, 1, 6), `${path}.series`, 'expected 1–6 series');
+  const labels = new Set();
+  block.series.forEach((series, index) => {
+    const seriesPath = `${path}.series[${index}]`;
+    check(object(series) && text(series.label, 80) && !labels.has(series.label.trim()),
+      `${seriesPath}.label`, 'expected a unique series label');
+    check(Array.isArray(series.values) && series.values.length === block.labels.length && series.values.every(number),
+      `${seriesPath}.values`, 'expected one numeric or null value per category');
+    labels.add(series.label.trim());
+  });
+}
+
 export function validate(report) {
   check(object(report), 'report', 'expected an object');
   check(report.version === 1, 'version', 'expected 1');
@@ -53,15 +75,24 @@ export function validate(report) {
         break;
       case 'line':
       case 'bar':
-        check(unit(block.unit) && array(block.points, 1, 50) &&
-          block.points.every(point => object(point) && text(point.label, 80) && number(point.value)),
-        `${path}.points`, 'expected a unit and 1–50 labeled points with numeric or null values');
+        validateChart(block, path);
+        break;
+      case 'analysis':
+        check(block.emphasis === undefined || typeof block.emphasis === 'boolean',
+          `${path}.emphasis`, 'expected a boolean');
+        check(array(block.items, 1, 12), `${path}.items`, 'expected 1–12 analysis items');
+        block.items.forEach((item, index) => {
+          const itemPath = `${path}.items[${index}]`;
+          check(object(item) && text(item.heading, 160), `${itemPath}.heading`, 'expected a heading');
+          check(text(item.body, 4000), `${itemPath}.body`, 'expected analysis text');
+          check(item.evidence === undefined || text(item.evidence, 2000), `${itemPath}.evidence`, 'expected evidence text');
+        });
         break;
       case 'text':
         check(text(block.body, 12000), `${path}.body`, 'expected text (1–12000 characters)');
         break;
       default:
-        throw new InputError(400, `${path}.type: expected metrics, table, line, bar or text`);
+        throw new InputError(400, `${path}.type: expected metrics, table, line, bar, analysis or text`);
     }
   });
 }
