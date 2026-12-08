@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "id": "weekly-readings-demo",
+  "series": "weekly-readings",
+  "title": "주간 센서 관측 예시",
+  "summary": "데이터 형식과 화면 배치를 보여주는 예시입니다.",
+  "blocks": [
+    {
+      "type": "metrics",
+      "title": "핵심 지표",
+      "items": [
+        {
+          "key": "mean",
+          "label": "평균",
+          "value": 19.5,
+          "unit": "°C"
+        },
+        {
+          "key": "observations",
+          "label": "관측 수",
+          "value": 3,
+          "unit": "회"
+        }
+      ]
+    },
+    {
+      "type": "line",
+      "title": "일별 온도 (°C)",
+      "span": "half",
+      "unit": "°C",
+      "points": [
+        {
+          "label": "월",
+          "value": 17
+        },
+        {
+          "label": "화",
+          "value": null
+        },
+        {
+          "label": "수",
+          "value": 20
+        },
+        {
+          "label": "목",
+          "value": 21.5
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "일별 관측",
+      "span": "half",
+      "columns": [
+        "요일",
+        "온도 (°C)"
+      ],
+      "rows": [
+        [
+          "월",
+          17
+        ],
+        [
+          "화",
+          null
+        ],
+        [
+          "수",
+          20
+        ],
+        [
+          "목",
+          21.5
+        ]
+      ]
+    }
+  ]
+}
