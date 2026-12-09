@@ -82,7 +82,7 @@ public class PreviewService {
         return Optional.ofNullable(states.get(runId));
     }
 
-    public void markBuilding(long runId) {
+    public synchronized void markBuilding(long runId) {
         State current = states.get(runId);
         if (current != null && (current.status() == Status.BUILDING || current.status() == Status.STARTING)) {
             throw new IllegalStateException("이미 준비 중입니다");
@@ -108,8 +108,7 @@ public class PreviewService {
                 return;
             }
             docker.run(60, "rm", "-f", name);
-            int port = allocatePort(runId);
-            states.put(runId, new State(runId, Status.STARTING, port, url(port), "컨테이너 시작 중", Instant.now()));
+            int port = reservePort(runId);
             var args = new java.util.ArrayList<>(java.util.List.of("run", "-d", "--name", name, "--label", "metricfolio.preview=" + runId,
                     "--memory", "2g", "-p", "127.0.0.1:" + port + ":" + benchmark.runtimePort()));
             if (properties.hasDockerNetwork()) {
@@ -162,12 +161,14 @@ public class PreviewService {
         }
     }
 
-    private synchronized int allocatePort(long runId) {
+    /** 포트 선택과 STARTING 기록을 한 번에 해 두 실행이 같은 포트를 받지 않게 한다. */
+    private synchronized int reservePort(long runId) {
         for (int p = properties.previewPortStart(); p <= properties.previewPortEnd(); p++) {
             int port = p;
             boolean used = states.values().stream().anyMatch(s -> s.runId() != runId && s.port() != null && s.port() == port
                     && (s.status() == Status.RUNNING || s.status() == Status.STARTING));
             if (!used) {
+                states.put(runId, new State(runId, Status.STARTING, port, url(port), "컨테이너 시작 중", Instant.now()));
                 return port;
             }
         }

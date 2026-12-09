@@ -24,7 +24,10 @@ import java.util.stream.Stream;
 public final class Files2 {
 
     /** 수집 스냅샷에서 제외하는 빌드 산출물·의존성 디렉터리. */
-    public static final Set<String> BUILD_DIRS = Set.of(".git", "node_modules", "target", "dist", "build", "coverage", ".gradle", ".idea", ".vite");
+    /** 어느 깊이에 있어도 제외하는 디렉터리. */
+    public static final Set<String> ALWAYS_EXCLUDED = Set.of(".git", "node_modules");
+    /** 프로젝트 루트나 frontend/ 바로 아래에 있을 때만 빌드 산출물로 보고 제외한다(src/build 같은 소스 폴더는 보존). */
+    public static final Set<String> BUILD_DIRS = Set.of("target", "dist", "build", "coverage", ".gradle", ".idea", ".vite");
 
     private Files2() {
     }
@@ -59,10 +62,17 @@ public final class Files2 {
 
     /** 빌드 산출물 디렉터리를 제외하는 기본 필터. */
     public static boolean notBuildOutput(Path relative) {
+        int i = 0;
         for (Path part : relative) {
-            if (BUILD_DIRS.contains(part.toString())) {
+            String name = part.toString();
+            if (ALWAYS_EXCLUDED.contains(name)) {
                 return false;
             }
+            boolean buildRoot = i == 0 || (i == 1 && "frontend".equals(relative.getName(0).toString()));
+            if (buildRoot && BUILD_DIRS.contains(name) && relative.getNameCount() > i + 1) {
+                return false;
+            }
+            i++;
         }
         return true;
     }

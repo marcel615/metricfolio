@@ -47,6 +47,19 @@ public class ValidationService {
     @PostConstruct
     void recoverInterrupted() {
         store.failRunningValidations("플랫폼 재시작으로 중단된 검증");
+        // 중단으로 남은 검증 컨테이너를 정리한다(Docker를 쓸 수 없는 환경에서는 건너뜀).
+        try {
+            if (docker.available()) {
+                var listed = docker.run(30, "ps", "-aq", "--filter", "label=metricfolio.validation");
+                for (String id : listed.output().split("\\s+")) {
+                    if (!id.isBlank()) {
+                        docker.run(60, "rm", "-f", id);
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("남은 검증 컨테이너 정리 실패: {}", e.getMessage());
+        }
     }
 
     /** 검증 레코드를 만들고 비동기 실행을 위해 ID를 반환한다. */
@@ -57,7 +70,7 @@ public class ValidationService {
         return id;
     }
 
-    @Async
+    @Async("validationExecutor")
     public void execute(long validationId) {
         var validation = store.validation(validationId).orElseThrow();
         Run run = store.run(validation.runId()).orElseThrow();
@@ -65,7 +78,8 @@ public class ValidationService {
         String container = "mf-validate-" + validationId;
         StringBuilder log = new StringBuilder();
         try {
-            Collection collection = store.latestCollection(run.id()).orElseThrow();
+            // 생성 시점에 기록한 수집본을 검증한다(대기 중 재수집되어도 기록과 실제 대상이 일치).
+            Collection collection = store.collection(validation.collectionId()).orElseThrow();
             String image = ensureToolchain(benchmark.toolchain(), log);
             Path ctx = collections.runDir(run.id()).resolve("validation-" + validationId);
             Files2.copyTree(Path.of(collection.snapshotDir()), ctx.resolve("src"), Files2::notBuildOutput);

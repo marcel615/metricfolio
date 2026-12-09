@@ -162,6 +162,10 @@ public class LabStore {
                 runId, ts(Instant.now()), status, metricsJson, sourcesJson, snapshotDir);
     }
 
+    public Optional<Collection> collection(long id) {
+        return jdbc.sql("select * from collection where id = ?").param(id).query(COLLECTION).optional();
+    }
+
     public Optional<Collection> latestCollection(long runId) {
         return jdbc.sql("select * from collection where run_id = ? order by id desc limit 1").param(runId).query(COLLECTION).optional();
     }
@@ -188,6 +192,12 @@ public class LabStore {
 
     public Optional<Validation> latestValidation(long runId) {
         return jdbc.sql("select * from validation where run_id = ? order by id desc limit 1").param(runId).query(VALIDATION).optional();
+    }
+
+    /** 해당 수집본을 대상으로 한 최신 검증. 다른 수집본의 검증 결과와 짝짓지 않는다. */
+    public Optional<Validation> latestValidationFor(long runId, long collectionId) {
+        return jdbc.sql("select * from validation where run_id = ? and collection_id = ? order by id desc limit 1").param(runId)
+                .param(collectionId).query(VALIDATION).optional();
     }
 
     public Optional<Validation> validation(long id) {

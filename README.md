@@ -8,7 +8,7 @@ Codex, Claude Code처럼 사용자가 직접 실행하는 AI 에이전트가 **�
 
 ## 실행
 
-필요한 것: Docker Desktop(WSL2 백엔드). 로컬 JDK·Node.js는 필요하지 않습니다.
+필요한 것: Docker Desktop(WSL2 백엔드). 플랫폼·검증·결과물 실행에는 로컬 JDK·Node.js가 필요하지 않습니다. 다만 Claude Code 구독 사용률을 수집하려면 작업 공간의 statusLine 스크립트를 실행할 Node.js가 호스트에 있어야 합니다(없으면 사용률은 미수집).
 
 1. `.env.example`을 `.env`로 복사하고 경로를 확인합니다. Windows 경로는 슬래시(`/`)로 적습니다.
    - `METRICFOLIO_HOME`: 작업 공간과 수집 자료를 저장할 호스트 폴더

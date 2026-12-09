@@ -80,7 +80,8 @@ public class CollectionService {
             }
             for (Path dir : dirs) {
                 try (Stream<Path> s = Files.walk(dir)) {
-                    s.filter(p -> p.getFileName().toString().endsWith(".jsonl")).sorted().forEach(p -> {
+                    // Codex와 같이 실행 준비 이후 기록된 세션만 사용한다(같은 경로를 재사용한 이전 세션 제외).
+                    s.filter(p -> p.getFileName().toString().endsWith(".jsonl")).filter(p -> modifiedAfter(p, run.createdAt())).sorted().forEach(p -> {
                         boolean sub = p.getParent().getFileName().toString().equals("subagents");
                         String cwd = ClaudeLogParser.firstCwd(p);
                         if (cwd == null || target.equals(Files2.normalizePath(cwd))) {
@@ -95,13 +96,18 @@ public class CollectionService {
         return new Discovery(codex, claude);
     }
 
-    public long collect(Run run, Group group) {
+    /** 동시 제출(중복 클릭)로 같은 수집 폴더를 공유하지 않도록 직렬화한다. */
+    public synchronized long collect(Run run, Group group) {
         Path workspace = Path.of(run.workspaceDir());
         if (!Files.isDirectory(workspace)) {
             throw new IllegalStateException("작업 공간이 없습니다: " + workspace);
         }
         int seq = store.collectionCount(run.id()) + 1;
         Path base = runDir(run.id()).resolve("collection-" + seq);
+        while (Files.exists(base)) {
+            // 이전 수집이 중간에 실패해 남긴 폴더는 재사용하지 않는다(삭제된 파일이 스냅샷에 남는 것을 방지).
+            base = runDir(run.id()).resolve("collection-" + (++seq));
+        }
         Path source = base.resolve("source");
         Files2.copyTree(workspace, source, Files2::notBuildOutput);
 

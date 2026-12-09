@@ -35,7 +35,12 @@ public final class MetricsBuilder {
         m.put("time", time(log));
         m.put("tokens", tokens(log));
         List<RateSample> samples = new ArrayList<>(log.rateSamples);
-        samples.addAll(extraSamples);
+        // statusLine은 세션이 열려 있는 동안 계속 기록되므로 측정 구간(첫 프롬프트 ~ 마지막 완료, 여유 60초) 안의 표본만 쓴다.
+        Instant from = log.userMessages.stream().min(Instant::compareTo).orElse(null);
+        Instant to = log.turns.stream().map(Turn::end).max(Instant::compareTo).orElse(null);
+        extraSamples.stream()
+                .filter(x -> from == null || to == null || (!x.at().isBefore(from.minusSeconds(60)) && !x.at().isAfter(to.plusSeconds(60))))
+                .forEach(samples::add);
         samples.sort((a, b) -> a.at().compareTo(b.at()));
         Map<String, Object> usage = new LinkedHashMap<>();
         usage.put("fiveHour", window(samples, RateSample::fiveHourPct, RateSample::fiveHourResetsAt, "5시간"));
@@ -159,9 +164,13 @@ public final class MetricsBuilder {
         i.put("userMessages", log.userMessages.size());
         i.put("interventions", log.userMessages.size() - 1);
         Instant firstCompletion = log.turns.stream().map(Turn::end).min(Instant::compareTo).orElse(null);
-        long rework = firstCompletion == null ? 0 : log.turns.stream().filter(t -> t.start().isAfter(firstCompletion)).count();
-        i.put("rework", rework);
-        i.put("definition", "개입 = 첫 프롬프트 이후 사용자 메시지 수, 재작업 = 첫 완료 이후 시작한 추가 사용자 턴 수");
+        if (firstCompletion == null) {
+            // 턴 경계를 알 수 없으면 0이 아니라 미수집으로 둔다.
+            i.put("reworkNote", "턴 완료 기록이 없어 재작업 미수집");
+        } else {
+            i.put("rework", log.turns.stream().filter(t -> t.start().isAfter(firstCompletion)).count());
+        }
+        i.put("definition", "개입 = 첫 프롬프트 이후 사용자 메시지 수(진행 중 입력 포함), 재작업 = 첫 턴이 끝난(완료 또는 중단) 뒤 시작한 추가 사용자 턴 수");
         return i;
     }
 

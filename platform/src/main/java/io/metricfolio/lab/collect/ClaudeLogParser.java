@@ -72,7 +72,11 @@ public class ClaudeLogParser {
         Instant first = null;
         Instant last = null;
         List<Instant> prompts = new ArrayList<>();
-        List<Instant> assistantTimes = new ArrayList<>();
+        // 턴: 열린 턴이 없을 때의 사용자 요청으로 시작하고, 도구 호출 없는 최종 응답(stop_reason=end_turn) 또는 사용자 중단으로 끝난다.
+        // 진행 중에 들어온 사용자 메시지는 개입으로만 세고 새 턴을 만들지 않는다(Codex의 task_started/task_complete와 같은 의미).
+        Instant open = null;
+        Instant lastAssistant = null;
+        boolean main = !source.subagent();
         for (String line : lines) {
             if (line.isBlank()) {
                 continue;
@@ -95,9 +99,14 @@ public class ClaudeLogParser {
             }
             sessionId = sessionId == null ? j.path("sessionId").asString(null) : sessionId;
             JsonNode message = j.path("message");
+            boolean sidechain = j.path("isSidechain").asBoolean(false);
             if ("assistant".equals(type)) {
-                if (at != null) {
-                    assistantTimes.add(at);
+                if (main && !sidechain && at != null) {
+                    lastAssistant = at;
+                    if (open != null && "end_turn".equals(message.path("stop_reason").asString(""))) {
+                        log.turns.add(new ParsedLog.Turn(open, at));
+                        open = null;
+                    }
                 }
                 String id = message.path("id").asString(j.path("requestId").asString(j.path("uuid").asString("")));
                 JsonNode usage = message.path("usage");
@@ -120,30 +129,41 @@ public class ClaudeLogParser {
                         }
                     }
                 }
-            } else if (!source.subagent() && !j.path("isSidechain").asBoolean(false) && isUserPrompt(j, message) && at != null) {
-                prompts.add(at);
-            }
-        }
-        if (!source.subagent()) {
-            log.userMessages.addAll(prompts);
-            for (int i = 0; i < prompts.size(); i++) {
-                Instant start = prompts.get(i);
-                Instant next = i + 1 < prompts.size() ? prompts.get(i + 1) : null;
-                Instant end = start;
-                for (Instant a : assistantTimes) {
-                    if (!a.isBefore(start) && (next == null || a.isBefore(next)) && a.isAfter(end)) {
-                        end = a;
+            } else if (main && !sidechain && at != null) {
+                if (isInterruption(j, message)) {
+                    if (open != null) {
+                        log.turns.add(new ParsedLog.Turn(open, at));
+                        open = null;
+                    }
+                } else if (isUserPrompt(j, message)) {
+                    prompts.add(at);
+                    if (open == null) {
+                        open = at;
                     }
                 }
-                log.turns.add(new ParsedLog.Turn(start, end));
+            }
+        }
+        if (main) {
+            log.userMessages.addAll(prompts);
+            if (open != null) {
+                // 완료 기록 없이 끝난 턴은 마지막 응답 시각까지로 본다.
+                log.turns.add(new ParsedLog.Turn(open, lastAssistant != null && lastAssistant.isAfter(open) ? lastAssistant : open));
             }
         }
         log.sessions.add(new ParsedLog.Session(source.file().getFileName().toString(), sessionId,
                 source.subagent() ? "subagent" : "session", first, last));
     }
 
+    static boolean isInterruption(JsonNode entry, JsonNode message) {
+        JsonNode content = message.path("content");
+        String text = content.isString() ? content.asString()
+                : content.isArray() && !content.isEmpty() ? content.get(0).path("text").asString("") : "";
+        return text.stripLeading().startsWith("[Request interrupted");
+    }
+
     static boolean isUserPrompt(JsonNode entry, JsonNode message) {
-        if (entry.path("isMeta").asBoolean(false) || entry.has("toolUseResult")) {
+        // 자동·수동 압축 요약은 사용자가 입력한 메시지가 아니다.
+        if (entry.path("isMeta").asBoolean(false) || entry.path("isCompactSummary").asBoolean(false) || entry.has("toolUseResult")) {
             return false;
         }
         JsonNode content = message.path("content");

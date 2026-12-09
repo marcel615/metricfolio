@@ -67,6 +67,10 @@ public class CodexLogParser {
         Map<String, Instant> openTurns = new HashMap<>();
         boolean legacyUserMessages = false;
         List<Instant> legacy = new ArrayList<>();
+        // 하위 에이전트(자동 검토 guardian, spawn_agent) 세션은 부모와 cwd가 같다. 토큰·도구 사용은 포함하되
+        // 그 안의 지시 메시지와 턴은 사용자 입력이 아니므로 개입·작업 시간에 넣지 않는다.
+        boolean subagent = false;
+        int userMessagesBefore = log.userMessages.size();
         for (String line : lines) {
             if (line.isBlank()) {
                 continue;
@@ -88,6 +92,8 @@ public class CodexLogParser {
             String ptype = p.path("type").asString("");
             if ("session_meta".equals(type)) {
                 sessionId = p.path("id").asString(p.path("session_id").asString(null));
+                subagent = p.path("source").path("subagent").isObject() || "subagent".equals(p.path("thread_source").asString(""))
+                        || "guardian_review".equals(p.path("thread_source").asString(""));
             } else if ("event_msg".equals(type)) {
                 switch (ptype) {
                     case "token_count" -> {
@@ -97,15 +103,16 @@ public class CodexLogParser {
                         }
                         JsonNode rl = p.path("rate_limits");
                         if (rl.isObject() && at != null) {
-                            log.rateSamples.add(new ParsedLog.RateSample(at, num(rl.path("primary").path("used_percent")),
-                                    lng(rl.path("primary").path("resets_at")), num(rl.path("secondary").path("used_percent")),
-                                    lng(rl.path("secondary").path("resets_at")), "codex token_count.rate_limits"));
+                            JsonNode five = window(rl, 300, "primary");
+                            JsonNode week = window(rl, 10080, "secondary");
+                            log.rateSamples.add(new ParsedLog.RateSample(at, num(five.path("used_percent")), lng(five.path("resets_at")),
+                                    num(week.path("used_percent")), lng(week.path("resets_at")), "codex token_count.rate_limits"));
                         }
                     }
                     case "task_started" -> {
                         JsonNode attribution = p.path("turn_attribution");
                         String trigger = attribution.path("turn_trigger").asString(null);
-                        if (trigger == null || "composer".equals(trigger)) {
+                        if (!subagent && (trigger == null || "composer".equals(trigger))) {
                             openTurns.put(p.path("turn_id").asString(attribution.path("turn_id").asString("?")), at);
                         }
                     }
@@ -115,9 +122,9 @@ public class CodexLogParser {
                             log.turns.add(new ParsedLog.Turn(start, at));
                         }
                     }
-                    case "item_completed" -> handleItem(p.path("item"), at, log);
+                    case "item_completed" -> handleItem(p.path("item"), at, log, subagent);
                     case "user_message" -> {
-                        legacyUserMessages = true;
+                        legacyUserMessages = !subagent;
                         if (at != null) {
                             legacy.add(at);
                         }
@@ -135,7 +142,8 @@ public class CodexLogParser {
                 log.warnings.add("종료 이벤트가 없는 Codex 턴을 파일 마지막 기록 시각으로 마감: " + file.getFileName());
             }
         }
-        if (legacyUserMessages && log.userMessages.isEmpty()) {
+        // 이 파일에 새 형식 사용자 메시지가 없을 때만 구형 user_message를 쓴다(파일마다 판단).
+        if (legacyUserMessages && log.userMessages.size() == userMessagesBefore) {
             log.userMessages.addAll(legacy);
         }
         if (lastTotal != null) {
@@ -146,12 +154,23 @@ public class CodexLogParser {
             log.outputTokens += lastTotal.path("output_tokens").asLong(0);
             log.reasoningTokens += lastTotal.path("reasoning_output_tokens").asLong(0);
         }
-        log.sessions.add(new ParsedLog.Session(file.getFileName().toString(), sessionId, "session", first, last));
+        log.sessions.add(new ParsedLog.Session(file.getFileName().toString(), sessionId, subagent ? "subagent" : "session", first, last));
     }
 
-    private void handleItem(JsonNode item, Instant at, ParsedLog log) {
+    /** window_minutes로 5시간·주간 창을 고르고, 값이 없으면 기존 위치(primary/secondary)를 쓴다. */
+    private static JsonNode window(JsonNode rl, int minutes, String fallback) {
+        for (String key : new String[] {"primary", "secondary"}) {
+            if (rl.path(key).path("window_minutes").asInt(-1) == minutes) {
+                return rl.path(key);
+            }
+        }
+        JsonNode f = rl.path(fallback);
+        return f.has("window_minutes") ? tools.jackson.databind.node.MissingNode.getInstance() : f;
+    }
+
+    private void handleItem(JsonNode item, Instant at, ParsedLog log, boolean subagent) {
         String itemType = item.path("type").asString("");
-        if ("UserMessage".equals(itemType) && at != null) {
+        if ("UserMessage".equals(itemType) && at != null && !subagent) {
             log.userMessages.add(at);
         } else if ("CommandExecution".equals(itemType)) {
             detectSkills(item.path("command").toString(), log);

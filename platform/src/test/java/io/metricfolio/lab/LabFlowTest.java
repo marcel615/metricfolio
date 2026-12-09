@@ -62,6 +62,8 @@ class LabFlowTest {
     LabStore store;
     @Autowired
     BenchmarkCatalog catalog;
+    @Autowired
+    io.metricfolio.lab.web.RunViews views;
 
     @Test
     void fullUserFlow() throws Exception {
@@ -177,5 +179,22 @@ class LabFlowTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("export const x")));
         mvc.perform(get("/runs/" + a1.id() + "/source").param("path", "../../../etc/passwd")).andExpect(status().isBadRequest());
         mvc.perform(get("/runs/999999")).andExpect(status().isNotFound());
+
+        // 검증 결과는 검증한 수집본에만 연결: 재수집하면 다시 검증할 때까지 미검증
+        long firstCollection = store.latestCollection(a1.id()).orElseThrow().id();
+        long v = store.createValidation(a1.id(), firstCollection);
+        store.finishValidation(v, "COMPLETED", "{\"steps\":[],\"commonChecks\":[]}", "");
+        assertThat(views.view(a1.id()).validation()).isNotNull();
+        mvc.perform(post("/runs/" + a1.id() + "/collect")).andExpect(status().is3xxRedirection());
+        assertThat(store.latestCollection(a1.id()).orElseThrow().id()).isNotEqualTo(firstCollection);
+        assertThat(views.view(a1.id()).validation()).isNull();
+
+        // 로컬 전용: 루프백이 아닌 Host(DNS 리바인딩·내부 네트워크 호출)와 다른 출처의 상태 변경 요청은 거부
+        mvc.perform(get("/").with(r -> { r.setServerName("app"); return r; })).andExpect(status().isForbidden());
+        mvc.perform(post("/runs/" + a1.id() + "/validate").header("Host", "localhost:18080").header("Origin", "http://localhost:18100"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/runs/" + a1.id() + "/evaluations").header("Host", "localhost:18080").header("Origin", "http://localhost:18080")
+                .param("visual", "4").param("usability", "3").param("interaction", "5").param("stability", "4").param("satisfaction", "4"))
+                .andExpect(status().is3xxRedirection());
     }
 }

@@ -9,6 +9,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+@SuppressWarnings("unchecked")
 class LogParserTest {
 
     @TempDir
@@ -90,10 +91,10 @@ class LogParserTest {
                 "{\"type\":\"assistant\",\"timestamp\":\"2026-12-09T10:00:10Z\",\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"tool_use\",\"name\":\"Skill\",\"input\":{\"skill\":\"hansam:design\"}}],\"usage\":{\"input_tokens\":10,\"cache_creation_input_tokens\":100,\"cache_read_input_tokens\":0,\"output_tokens\":20}}}",
                 "{\"type\":\"assistant\",\"timestamp\":\"2026-12-09T10:00:11Z\",\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{}}],\"usage\":{\"input_tokens\":10,\"cache_creation_input_tokens\":100,\"cache_read_input_tokens\":0,\"output_tokens\":20}}}",
                 "{\"type\":\"user\",\"timestamp\":\"2026-12-09T10:00:12Z\",\"toolUseResult\":{},\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"ok\"}]}}",
-                "{\"type\":\"assistant\",\"timestamp\":\"2026-12-09T10:05:00Z\",\"message\":{\"id\":\"m2\",\"content\":[{\"type\":\"tool_use\",\"name\":\"Agent\",\"input\":{\"subagent_type\":\"reviewer\"}}],\"usage\":{\"input_tokens\":5,\"cache_read_input_tokens\":50,\"output_tokens\":30,\"output_tokens_details\":{\"thinking_tokens\":7}}}}",
+                "{\"type\":\"assistant\",\"timestamp\":\"2026-12-09T10:05:00Z\",\"message\":{\"id\":\"m2\",\"stop_reason\":\"end_turn\",\"content\":[{\"type\":\"tool_use\",\"name\":\"Agent\",\"input\":{\"subagent_type\":\"reviewer\"}}],\"usage\":{\"input_tokens\":5,\"cache_read_input_tokens\":50,\"output_tokens\":30,\"output_tokens_details\":{\"thinking_tokens\":7}}}}",
                 "{\"type\":\"user\",\"isMeta\":true,\"timestamp\":\"2026-12-09T10:05:01Z\",\"message\":{\"role\":\"user\",\"content\":\"meta\"}}",
                 "{\"type\":\"user\",\"timestamp\":\"2026-12-09T10:20:00Z\",\"message\":{\"role\":\"user\",\"content\":\"버튼 색을 고쳐 주세요\"}}",
-                "{\"type\":\"assistant\",\"timestamp\":\"2026-12-09T10:22:00Z\",\"message\":{\"id\":\"m3\",\"content\":[{\"type\":\"text\",\"text\":\"done\"}],\"usage\":{\"input_tokens\":1,\"output_tokens\":2}}}"));
+                "{\"type\":\"assistant\",\"timestamp\":\"2026-12-09T10:22:00Z\",\"message\":{\"id\":\"m3\",\"stop_reason\":\"end_turn\",\"content\":[{\"type\":\"text\",\"text\":\"done\"}],\"usage\":{\"input_tokens\":1,\"output_tokens\":2}}}"));
         assertThat(ClaudeLogParser.firstCwd(f)).isEqualTo("C:\\lab\\ws");
         assertThat(ClaudeLogParser.encodeProjectDir("C:\\lab\\ws")).isEqualTo("C--lab-ws");
 
@@ -132,5 +133,58 @@ class LogParserTest {
         assertThat(samples).hasSize(2);
         Map<String, Object> weekly = MetricsBuilder.window(samples, ParsedLog.RateSample::weeklyPct, ParsedLog.RateSample::weeklyResetsAt, "주간");
         assertThat(weekly.get("deltaPp")).isEqualTo(1.5);
+    }
+
+    @Test
+    void claudeMidTurnMessageIsInterventionNotReworkAndCompactSummaryIgnored() throws Exception {
+        Path f = tmp.resolve("mid.jsonl");
+        Files.writeString(f, String.join("\n",
+                "{\"type\":\"user\",\"timestamp\":\"2026-12-09T10:00:00Z\",\"message\":{\"role\":\"user\",\"content\":\"과제 수행\"}}",
+                "{\"type\":\"assistant\",\"timestamp\":\"2026-12-09T10:01:00Z\",\"message\":{\"id\":\"a1\",\"stop_reason\":\"tool_use\",\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{}}]}}",
+                // 작업 중 사용자가 추가 지시(개입) → 새 턴이 아님
+                "{\"type\":\"user\",\"timestamp\":\"2026-12-09T10:02:00Z\",\"message\":{\"role\":\"user\",\"content\":\"테스트도 추가해 주세요\"}}",
+                // 자동 압축 요약은 사용자 메시지가 아님
+                "{\"type\":\"user\",\"isCompactSummary\":true,\"timestamp\":\"2026-12-09T10:03:00Z\",\"message\":{\"role\":\"user\",\"content\":\"This session is being continued from a previous conversation\"}}",
+                "{\"type\":\"assistant\",\"timestamp\":\"2026-12-09T10:05:00Z\",\"message\":{\"id\":\"a2\",\"stop_reason\":\"end_turn\",\"content\":[{\"type\":\"text\",\"text\":\"완료\"}]}}",
+                // 사용자 입력 대기 10분 후 재작업 요청, 중단 후 종료
+                "{\"type\":\"user\",\"timestamp\":\"2026-12-09T10:15:00Z\",\"message\":{\"role\":\"user\",\"content\":\"색을 바꿔 주세요\"}}",
+                "{\"type\":\"assistant\",\"timestamp\":\"2026-12-09T10:16:00Z\",\"message\":{\"id\":\"a3\",\"stop_reason\":\"tool_use\",\"content\":[{\"type\":\"tool_use\",\"name\":\"Edit\",\"input\":{}}]}}",
+                "{\"type\":\"user\",\"timestamp\":\"2026-12-09T10:17:00Z\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"[Request interrupted by user]\"}]}}"));
+        ParsedLog log = new ClaudeLogParser().parse(List.of(new ClaudeLogParser.Source(f, false)));
+        Map<String, Object> m = MetricsBuilder.build(log, List.of(), "statusline");
+        Map<String, Object> interaction = (Map<String, Object>) m.get("interaction");
+        assertThat(interaction.get("userMessages")).isEqualTo(3);
+        assertThat(interaction.get("interventions")).isEqualTo(2);
+        assertThat(interaction.get("rework")).isEqualTo(1L);
+        // 10:00~10:05(300초) + 10:15~10:17(120초)
+        assertThat(((Map<String, Object>) m.get("time")).get("agentWorkSeconds")).isEqualTo(420.0);
+    }
+
+    @Test
+    void codexSubagentSessionsCountTokensButNotUserInput() throws Exception {
+        Path parent = tmp.resolve("parent.jsonl");
+        Files.writeString(parent, codexSession("C:\\\\lab\\\\ws"));
+        Path guardian = tmp.resolve("guardian.jsonl");
+        Files.writeString(guardian, String.join("\n",
+                "{\"timestamp\":\"2026-12-09T10:15:01.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"g\",\"cwd\":\"C:\\\\lab\\\\ws\",\"source\":{\"subagent\":{\"other\":\"guardian\"}},\"thread_source\":\"guardian_review\"}}",
+                "{\"timestamp\":\"2026-12-09T10:15:01.100Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"x\"}}",
+                "{\"timestamp\":\"2026-12-09T10:15:01.200Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"item_completed\",\"item\":{\"type\":\"UserMessage\"}}}",
+                "{\"timestamp\":\"2026-12-09T10:15:30.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":100,\"output_tokens\":10}}}}",
+                "{\"timestamp\":\"2026-12-09T10:15:31.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"x\"}}"));
+        ParsedLog log = new CodexLogParser().parse(List.of(parent, guardian));
+        Map<String, Object> m = MetricsBuilder.build(log, List.of(), "codex");
+        assertThat(((Map<String, Object>) m.get("interaction")).get("interventions")).isEqualTo(1);
+        assertThat(((Map<String, Object>) m.get("time")).get("agentWorkSeconds")).isEqualTo(720.0);
+        assertThat(((Map<String, Object>) m.get("tokens")).get("input")).isEqualTo(3100L);
+    }
+
+    @Test
+    void buildOutputFilterKeepsSourceFoldersNamedLikeBuildDirs() {
+        assertThat(io.metricfolio.lab.support.Files2.notBuildOutput(Path.of("src/build/BuildController.ts"))).isTrue();
+        assertThat(io.metricfolio.lab.support.Files2.notBuildOutput(Path.of("src/main/java/app/target/Target.java"))).isTrue();
+        assertThat(io.metricfolio.lab.support.Files2.notBuildOutput(Path.of("dist/index.html"))).isFalse();
+        assertThat(io.metricfolio.lab.support.Files2.notBuildOutput(Path.of("target/app.jar"))).isFalse();
+        assertThat(io.metricfolio.lab.support.Files2.notBuildOutput(Path.of("frontend/coverage/x.json"))).isFalse();
+        assertThat(io.metricfolio.lab.support.Files2.notBuildOutput(Path.of("frontend/src/node_modules/x.js"))).isFalse();
     }
 }

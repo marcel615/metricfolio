@@ -39,7 +39,8 @@ public class RunViews {
 
     public RunView view(Run run) {
         Collection collection = store.latestCollection(run.id()).orElse(null);
-        Validation validation = store.latestValidation(run.id()).orElse(null);
+        // 현재 수집본을 검증한 결과만 표시한다. 재수집 후에는 다시 검증할 때까지 미검증이다.
+        Validation validation = collection == null ? null : store.latestValidationFor(run.id(), collection.id()).orElse(null);
         Map<String, Object> validationResult = validation == null || validation.resultJson() == null ? null : Json.map(validation.resultJson());
         Review review = store.latestValidReview(run.id()).orElse(null);
         List<UserEvaluation> evaluations = store.userEvaluations(run.id());
