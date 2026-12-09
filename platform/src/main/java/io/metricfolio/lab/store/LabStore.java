@@ -162,6 +162,10 @@ public class LabStore {
                 runId, ts(Instant.now()), status, metricsJson, sourcesJson, snapshotDir);
     }
 
+    public List<Collection> collections(long runId) {
+        return jdbc.sql("select * from collection where run_id = ? order by id").param(runId).query(COLLECTION).list();
+    }
+
     public Optional<Collection> collection(long id) {
         return jdbc.sql("select * from collection where id = ?").param(id).query(COLLECTION).optional();
     }

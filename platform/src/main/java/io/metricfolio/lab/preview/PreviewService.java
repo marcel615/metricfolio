@@ -107,8 +107,8 @@ public class PreviewService {
                 fail(runId, "빌드 실패: " + built.tail(1500));
                 return;
             }
-            removeOldImages(runId, image);
             docker.run(60, "rm", "-f", name);
+            removeOldImages(runId, image);
             if (properties.hasDockerNetwork()) {
                 ensureNetwork(properties.dockerNetwork());
             }
@@ -142,8 +142,13 @@ public class PreviewService {
             fail(runId, "응답 대기 시간 초과: " + docker.run(30, "logs", "--tail", "60", name).tail(2000));
             docker.run(60, "rm", "-f", name);
         } catch (Exception e) {
-            docker.run(60, "rm", "-f", name);
-            fail(runId, e.getMessage());
+            // 상태를 먼저 실패로 기록해 재시도가 막히지 않게 하고, 정리 실패(예: Docker 자체 오류)는 무시한다.
+            fail(runId, String.valueOf(e.getMessage()));
+            try {
+                docker.run(60, "rm", "-f", name);
+            } catch (RuntimeException ignored) {
+                // Docker를 사용할 수 없으면 남은 컨테이너는 다음 시작 시 같은 이름으로 정리된다.
+            }
         }
     }
 

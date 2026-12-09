@@ -92,7 +92,7 @@ public class ReviewService {
             }
             put(zip, "verification.json", Json.pretty(verification).getBytes());
             put(zip, "REVIEW_INSTRUCTIONS.md", instructions(run, benchmark, included.size()).getBytes());
-            put(zip, "response-template.json", Json.pretty(template(run)).getBytes());
+            put(zip, "response-template.json", Json.pretty(template(run, collection)).getBytes());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -132,7 +132,7 @@ public class ReviewService {
         sb.append("""
                 ## 응답 형식
                 `response-template.json`과 같은 구조의 **JSON 하나만** 응답하세요. 규칙:
-                - `schema`는 `metricfolio.review.v1`, `submissionId`는 위 제출물 ID 그대로.
+                - `schema`는 `metricfolio.review.v1`, `submissionId`와 `snapshotId`는 response-template.json의 값 그대로.
                 - `reviewer.model`·`reviewer.reasoningEffort`에 평가에 사용한 모델과 추론 강도를 적으세요.
                 - 다섯 항목 모두 `score`(1~5 정수), `rationale`(판단 기준을 포함한 근거), `evidence`(1개 이상, `path`는 source/ 아래 \
                 상대 경로, `lines`는 줄 범위 예: "12-40", `note`는 설명)를 포함해야 합니다.
@@ -142,10 +142,11 @@ public class ReviewService {
         return sb.toString();
     }
 
-    public static Map<String, Object> template(Run run) {
+    public static Map<String, Object> template(Run run, Collection collection) {
         Map<String, Object> t = new LinkedHashMap<>();
         t.put("schema", ReviewContract.SCHEMA);
         t.put("submissionId", run.blindId());
+        t.put("snapshotId", snapshotId(collection));
         t.put("reviewer", Map.of("model", "<모델 이름>", "reasoningEffort", "<추론 강도>"));
         Map<String, Object> scores = new LinkedHashMap<>();
         for (String key : ReviewContract.keys()) {
@@ -158,6 +159,10 @@ public class ReviewService {
     }
 
     /** 결과 JSON을 검증해 저장한다. 오류 목록이 비어 있으면 유효한 평가다. */
+    static String snapshotId(Collection collection) {
+        return "C" + collection.id();
+    }
+
     public List<String> importReview(Run run, String raw) {
         List<String> errors = new ArrayList<>();
         JsonNode j = null;
@@ -169,12 +174,19 @@ public class ReviewService {
         Map<String, Object> scores = new LinkedHashMap<>();
         String model = null;
         String effort = null;
+        Collection reviewed = null;
         if (j != null) {
             if (!ReviewContract.SCHEMA.equals(j.path("schema").asString(""))) {
                 errors.add("schema가 " + ReviewContract.SCHEMA + "가 아님");
             }
             if (!run.blindId().equals(j.path("submissionId").asString(""))) {
                 errors.add("submissionId가 이 실행(" + run.blindId() + ")과 다름");
+            }
+            // 리뷰는 패키지를 만든 수집본에 연결한다(패키지를 받은 뒤 재수집해도 새 수집본의 리뷰로 표시하지 않음).
+            String snapshot = j.path("snapshotId").asString("");
+            reviewed = store.collections(run.id()).stream().filter(c -> snapshotId(c).equals(snapshot)).findFirst().orElse(null);
+            if (reviewed == null) {
+                errors.add("snapshotId가 이 실행의 수집본과 일치하지 않음(평가 패키지의 response-template.json 값을 그대로 사용)");
             }
             model = text(j.path("reviewer").path("model"));
             effort = text(j.path("reviewer").path("reasoningEffort"));
@@ -222,7 +234,7 @@ public class ReviewService {
         }
         boolean valid = errors.isEmpty();
         // 패키지는 최신 수집본으로 만들므로 가져온 리뷰도 그 수집본에 연결한다.
-        Long collectionId = store.latestCollection(run.id()).map(c -> c.id()).orElse(null);
+        Long collectionId = reviewed == null ? null : reviewed.id();
         store.createReview(run.id(), collectionId, valid, valid ? null : String.join("\n", errors), raw, model, effort, valid ? Json.write(scores) : null);
         store.addEvent(run.id(), valid ? "REVIEW_IMPORTED" : "REVIEW_REJECTED", valid ? model : String.join("; ", errors));
         return errors;

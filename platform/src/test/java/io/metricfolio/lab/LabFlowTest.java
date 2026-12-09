@@ -148,12 +148,17 @@ class LabFlowTest {
         Map<String, Object> review = new LinkedHashMap<>();
         review.put("schema", ReviewContract.SCHEMA);
         review.put("submissionId", a1.blindId());
+        review.put("snapshotId", "C" + store.latestCollection(a1.id()).orElseThrow().id());
         review.put("reviewer", Map.of("model", "gpt-review", "reasoningEffort", "high"));
         Map<String, Object> scores = new LinkedHashMap<>();
         for (String k : ReviewContract.keys()) {
             scores.put(k, Map.of("score", 4, "rationale", "근거", "evidence", List.of(Map.of("path", "src/core/game.ts", "lines", "1"))));
         }
         review.put("scores", scores);
+        Map<String, Object> stale = new LinkedHashMap<>(review);
+        stale.put("snapshotId", "C999999");
+        mvc.perform(post("/runs/" + a1.id() + "/reviews").param("json", Json.write(stale))).andExpect(status().is3xxRedirection());
+        assertThat(store.latestValidReview(a1.id())).isEmpty();
         mvc.perform(multipart("/runs/" + a1.id() + "/reviews").file("file", Json.write(review).getBytes())).andExpect(status().is3xxRedirection());
         assertThat(store.latestValidReview(a1.id())).isPresent();
 
