@@ -80,7 +80,7 @@
 <!-- 기능 검증 -->
 <section th:fragment="validation(v)" class="panel">
   <h3>기능 검증 <span class="small muted">(공통 검증, 객관적)</span></h3>
-  <p th:if="${v.validation() == null}" class="muted">미검증</p>
+  <p th:if="${v.validation() == null and !v.validationRunning()}" class="muted">미검증</p>
   <p th:if="${v.validationRunning()}"><span class="chip warn">검증 중</span> <span class="small muted">완료되면 자동으로 갱신됩니다.</span></p>
   <p th:if="${v.validation() != null and v.validation().status() == 'ERROR'}"><span class="chip bad">검증 오류</span> 결과를 얻지 못해 미검증으로 처리합니다. <a th:href="@{/runs/{id}/validation-log(id=${v.run().id()})}">로그</a></p>
   <th:block th:if="${v.summary() != null}" th:with="s=${v.summary()}, r=${v.validationResult()}">

@@ -92,7 +92,8 @@ public class CodexLogParser {
             String ptype = p.path("type").asString("");
             if ("session_meta".equals(type)) {
                 sessionId = p.path("id").asString(p.path("session_id").asString(null));
-                subagent = p.path("source").path("subagent").isObject() || "subagent".equals(p.path("thread_source").asString(""))
+                JsonNode sub = p.path("source").path("subagent");
+                subagent = (!sub.isMissingNode() && !sub.isNull()) || "subagent".equals(p.path("thread_source").asString(""))
                         || "guardian_review".equals(p.path("thread_source").asString(""));
             } else if ("event_msg".equals(type)) {
                 switch (ptype) {

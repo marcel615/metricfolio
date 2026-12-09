@@ -10,7 +10,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param hostHome 같은 위치의 호스트 경로. 에이전트가 사용하는 작업 공간 경로와 로그의 cwd 대조에 사용한다. 비어 있으면 home을 사용한다.
  * @param codexSessionsDir Codex 세션 로그 디렉터리(~/.codex/sessions). 비어 있으면 수집하지 않는다.
  * @param claudeProjectsDir Claude Code 프로젝트 로그 디렉터리(~/.claude/projects). 비어 있으면 수집하지 않는다.
- * @param dockerNetwork 결과물 미리보기 컨테이너가 연결될 네트워크. 플랫폼도 같은 네트워크에 있을 때 준비 상태 확인에 사용한다.
+ * @param dockerNetwork 결과물 미리보기 전용 네트워크. 플랫폼은 연결하지 않으며 준비 확인은 결과물 컨테이너의 네트워크 이름공간에서 한다.
  */
 @ConfigurationProperties("metricfolio")
 public record LabProperties(

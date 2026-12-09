@@ -75,6 +75,7 @@ public class ClaudeLogParser {
         // 턴: 열린 턴이 없을 때의 사용자 요청으로 시작하고, 도구 호출 없는 최종 응답(stop_reason=end_turn) 또는 사용자 중단으로 끝난다.
         // 진행 중에 들어온 사용자 메시지는 개입으로만 세고 새 턴을 만들지 않는다(Codex의 task_started/task_complete와 같은 의미).
         Instant open = null;
+        boolean openByUser = true;
         Instant lastAssistant = null;
         boolean main = !source.subagent();
         for (String line : lines) {
@@ -103,8 +104,8 @@ public class ClaudeLogParser {
             if ("assistant".equals(type)) {
                 if (main && !sidechain && at != null) {
                     lastAssistant = at;
-                    if (open != null && "end_turn".equals(message.path("stop_reason").asString(""))) {
-                        log.turns.add(new ParsedLog.Turn(open, at));
+                    if (open != null && isFinalResponse(j, message)) {
+                        log.turns.add(new ParsedLog.Turn(open, at, openByUser));
                         open = null;
                     }
                 }
@@ -132,14 +133,19 @@ public class ClaudeLogParser {
             } else if (main && !sidechain && at != null) {
                 if (isInterruption(j, message)) {
                     if (open != null) {
-                        log.turns.add(new ParsedLog.Turn(open, at));
+                        log.turns.add(new ParsedLog.Turn(open, at, openByUser));
                         open = null;
                     }
                 } else if (isUserPrompt(j, message)) {
                     prompts.add(at);
                     if (open == null) {
                         open = at;
+                        openByUser = true;
                     }
+                } else if (open == null && isBackgroundNotification(message)) {
+                    // 백그라운드 작업 완료 알림으로 에이전트가 다시 일하는 구간도 작업 시간이다(사용자 메시지로는 세지 않음).
+                    open = at;
+                    openByUser = false;
                 }
             }
         }
@@ -147,18 +153,47 @@ public class ClaudeLogParser {
             log.userMessages.addAll(prompts);
             if (open != null) {
                 // 완료 기록 없이 끝난 턴은 마지막 응답 시각까지로 본다.
-                log.turns.add(new ParsedLog.Turn(open, lastAssistant != null && lastAssistant.isAfter(open) ? lastAssistant : open));
+                log.turns.add(new ParsedLog.Turn(open, lastAssistant != null && lastAssistant.isAfter(open) ? lastAssistant : open, openByUser));
             }
         }
         log.sessions.add(new ParsedLog.Session(source.file().getFileName().toString(), sessionId,
                 source.subagent() ? "subagent" : "session", first, last));
     }
 
-    static boolean isInterruption(JsonNode entry, JsonNode message) {
+    /**
+     * 턴을 끝내는 응답: 도구 호출을 기다리지 않는 최종 응답(end_turn, max_tokens, stop_sequence, refusal 등)과
+     * API 오류·사용량 한도로 기록되는 합성 응답. 이후 사용자 입력까지의 대기는 작업 시간에서 빠진다.
+     */
+    static boolean isFinalResponse(JsonNode entry, JsonNode message) {
+        if (entry.path("isApiErrorMessage").asBoolean(false) || "<synthetic>".equals(message.path("model").asString(""))) {
+            return true;
+        }
+        String stop = message.path("stop_reason").asString("");
+        return !stop.isEmpty() && !"tool_use".equals(stop) && !"pause_turn".equals(stop);
+    }
+
+    /** 최상위 텍스트만 모은다(도구 결과 본문은 에이전트가 읽은 파일 내용일 수 있으므로 제외). */
+    private static String texts(JsonNode message) {
         JsonNode content = message.path("content");
-        String text = content.isString() ? content.asString()
-                : content.isArray() && !content.isEmpty() ? content.get(0).path("text").asString("") : "";
-        return text.stripLeading().startsWith("[Request interrupted");
+        if (content.isString()) {
+            return content.asString();
+        }
+        StringBuilder sb = new StringBuilder();
+        for (JsonNode c : content) {
+            if ("text".equals(c.path("type").asString(""))) {
+                sb.append(c.path("text").asString("")).append(' ');
+            }
+        }
+        return sb.toString();
+    }
+
+    /** 사용자 중단 표시. 도구 결과와 함께 오는 형식도 있으므로 모든 최상위 텍스트에서 찾는다. */
+    static boolean isInterruption(JsonNode entry, JsonNode message) {
+        return texts(message).contains("[Request interrupted");
+    }
+
+    static boolean isBackgroundNotification(JsonNode message) {
+        return texts(message).stripLeading().startsWith("<task-notification>");
     }
 
     static boolean isUserPrompt(JsonNode entry, JsonNode message) {

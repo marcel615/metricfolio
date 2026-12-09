@@ -215,13 +215,20 @@ public class LabStore {
             rs.getBoolean("valid"), rs.getString("errors"), rs.getString("raw_json"), rs.getString("reviewer_model"),
             rs.getString("reviewer_effort"), rs.getString("scores_json"));
 
-    public long createReview(long runId, boolean valid, String errors, String raw, String model, String effort, String scores) {
-        return insert("insert into ai_review (run_id, imported_at, valid, errors, raw_json, reviewer_model, reviewer_effort, scores_json)"
-                + " values (?, ?, ?, ?, ?, ?, ?, ?)", runId, ts(Instant.now()), valid, errors, raw, model, effort, scores);
+    public long createReview(long runId, Long collectionId, boolean valid, String errors, String raw, String model, String effort, String scores) {
+        return insert("insert into ai_review (run_id, collection_id, imported_at, valid, errors, raw_json, reviewer_model, reviewer_effort,"
+                + " scores_json) values (?, ?, ?, ?, ?, ?, ?, ?, ?)", runId, collectionId, ts(Instant.now()), valid, errors, raw, model, effort,
+                scores);
     }
 
     public List<Review> reviews(long runId) {
         return jdbc.sql("select * from ai_review where run_id = ? order by id desc").param(runId).query(REVIEW).list();
+    }
+
+    /** 해당 수집본을 평가한 최신 유효 리뷰. */
+    public Optional<Review> latestValidReviewFor(long runId, long collectionId) {
+        return jdbc.sql("select * from ai_review where run_id = ? and collection_id = ? and valid = true order by id desc limit 1").param(runId)
+                .param(collectionId).query(REVIEW).optional();
     }
 
     public Optional<Review> latestValidReview(long runId) {

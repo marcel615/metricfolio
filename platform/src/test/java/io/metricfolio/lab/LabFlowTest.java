@@ -188,6 +188,9 @@ class LabFlowTest {
         mvc.perform(post("/runs/" + a1.id() + "/collect")).andExpect(status().is3xxRedirection());
         assertThat(store.latestCollection(a1.id()).orElseThrow().id()).isNotEqualTo(firstCollection);
         assertThat(views.view(a1.id()).validation()).isNull();
+        // 독립 리뷰도 평가한 수집본에만 연결: 재수집 후에는 미평가(이력은 보존)
+        assertThat(views.view(a1.id()).review()).isNull();
+        assertThat(views.view(a1.id()).reviews()).isNotEmpty();
 
         // 로컬 전용: 루프백이 아닌 Host(DNS 리바인딩·내부 네트워크 호출)와 다른 출처의 상태 변경 요청은 거부
         mvc.perform(get("/").with(r -> { r.setServerName("app"); return r; })).andExpect(status().isForbidden());

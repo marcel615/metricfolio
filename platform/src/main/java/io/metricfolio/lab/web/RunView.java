@@ -29,14 +29,15 @@ public record RunView(
         List<Review> reviews,
         UserEvaluation userEvaluation,
         List<UserEvaluation> userEvaluations,
-        PreviewService.State preview) {
+        PreviewService.State preview,
+        boolean validating) {
 
     public String label() {
         return experiment.name() + " · " + group.label() + " · #" + run.attempt();
     }
 
     public boolean validationRunning() {
-        return validation != null && "RUNNING".equals(validation.status());
+        return validating;
     }
 
     public boolean previewBusy() {

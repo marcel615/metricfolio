@@ -168,7 +168,7 @@ public final class MetricsBuilder {
             // 턴 경계를 알 수 없으면 0이 아니라 미수집으로 둔다.
             i.put("reworkNote", "턴 완료 기록이 없어 재작업 미수집");
         } else {
-            i.put("rework", log.turns.stream().filter(t -> t.start().isAfter(firstCompletion)).count());
+            i.put("rework", log.turns.stream().filter(t -> t.userInitiated() && t.start().isAfter(firstCompletion)).count());
         }
         i.put("definition", "개입 = 첫 프롬프트 이후 사용자 메시지 수(진행 중 입력 포함), 재작업 = 첫 턴이 끝난(완료 또는 중단) 뒤 시작한 추가 사용자 턴 수");
         return i;

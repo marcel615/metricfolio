@@ -187,4 +187,40 @@ class LogParserTest {
         assertThat(io.metricfolio.lab.support.Files2.notBuildOutput(Path.of("frontend/coverage/x.json"))).isFalse();
         assertThat(io.metricfolio.lab.support.Files2.notBuildOutput(Path.of("frontend/src/node_modules/x.js"))).isFalse();
     }
+
+    @Test
+    void claudeErrorEndsTurnSoWaitingForLimitResetIsNotWorkTime() throws Exception {
+        Path f = tmp.resolve("err.jsonl");
+        Files.writeString(f, String.join("\n",
+                "{\"type\":\"user\",\"timestamp\":\"2026-12-09T10:00:00Z\",\"message\":{\"role\":\"user\",\"content\":\"과제 수행\"}}",
+                "{\"type\":\"assistant\",\"timestamp\":\"2026-12-09T10:01:00Z\",\"message\":{\"id\":\"b1\",\"stop_reason\":\"tool_use\",\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{}}]}}",
+                // 사용량 한도 도달: 합성 오류 응답으로 턴 종료
+                "{\"type\":\"assistant\",\"isApiErrorMessage\":true,\"timestamp\":\"2026-12-09T10:02:00Z\",\"message\":{\"id\":\"b2\",\"model\":\"<synthetic>\",\"stop_reason\":\"stop_sequence\",\"content\":[{\"type\":\"text\",\"text\":\"limit reached\"}]}}",
+                // 3시간 뒤 사용자가 계속 요청(새 턴)
+                "{\"type\":\"user\",\"timestamp\":\"2026-12-09T13:00:00Z\",\"message\":{\"role\":\"user\",\"content\":\"계속\"}}",
+                "{\"type\":\"assistant\",\"timestamp\":\"2026-12-09T13:01:00Z\",\"message\":{\"id\":\"b3\",\"stop_reason\":\"tool_use\",\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{}}]}}",
+                // 도구 실행 중 중단(도구 결과와 함께 기록)
+                "{\"type\":\"user\",\"timestamp\":\"2026-12-09T13:02:00Z\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"[Request interrupted inside file]\"},{\"type\":\"text\",\"text\":\"[Request interrupted by user for tool use]\"}]}}",
+                // 백그라운드 작업 완료 알림으로 에이전트가 다시 일함(사용자 메시지 아님)
+                "{\"type\":\"user\",\"timestamp\":\"2026-12-09T13:10:00Z\",\"message\":{\"role\":\"user\",\"content\":\"<task-notification>done</task-notification>\"}}",
+                "{\"type\":\"assistant\",\"timestamp\":\"2026-12-09T13:11:00Z\",\"message\":{\"id\":\"b4\",\"stop_reason\":\"end_turn\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}"));
+        ParsedLog log = new ClaudeLogParser().parse(List.of(new ClaudeLogParser.Source(f, false)));
+        Map<String, Object> m = MetricsBuilder.build(log, List.of(), "statusline");
+        // 120초 + 120초 + 60초, 한도 대기 3시간과 중단 후 대기는 제외
+        assertThat(((Map<String, Object>) m.get("time")).get("agentWorkSeconds")).isEqualTo(300.0);
+        Map<String, Object> interaction = (Map<String, Object>) m.get("interaction");
+        assertThat(interaction.get("userMessages")).isEqualTo(2);
+        assertThat(interaction.get("rework")).isEqualTo(1L);
+    }
+
+    @Test
+    void codexSubagentMarkedWithStringSourceIsExcluded() throws Exception {
+        Path f = tmp.resolve("review.jsonl");
+        Files.writeString(f, String.join("\n",
+                "{\"timestamp\":\"2026-12-09T10:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"r\",\"cwd\":\"C:\\\\lab\\\\ws\",\"source\":{\"subagent\":\"review\"}}}",
+                "{\"timestamp\":\"2026-12-09T10:00:01.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"item_completed\",\"item\":{\"type\":\"UserMessage\"}}}"));
+        ParsedLog log = new CodexLogParser().parse(List.of(f));
+        assertThat(log.userMessages).isEmpty();
+        assertThat(log.sessions.get(0).kind()).isEqualTo("subagent");
+    }
 }

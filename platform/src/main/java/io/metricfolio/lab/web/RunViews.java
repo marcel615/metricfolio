@@ -42,7 +42,9 @@ public class RunViews {
         // 현재 수집본을 검증한 결과만 표시한다. 재수집 후에는 다시 검증할 때까지 미검증이다.
         Validation validation = collection == null ? null : store.latestValidationFor(run.id(), collection.id()).orElse(null);
         Map<String, Object> validationResult = validation == null || validation.resultJson() == null ? null : Json.map(validation.resultJson());
-        Review review = store.latestValidReview(run.id()).orElse(null);
+        Review review = collection == null ? null : store.latestValidReviewFor(run.id(), collection.id()).orElse(null);
+        // 재수집 전 수집본의 검증이 아직 실행 중이면 진행 표시는 유지한다.
+        boolean validating = store.latestValidation(run.id()).map(x -> "RUNNING".equals(x.status())).orElse(false);
         List<UserEvaluation> evaluations = store.userEvaluations(run.id());
         return new RunView(run,
                 store.experiment(run.experimentId()).orElseThrow(),
@@ -59,6 +61,7 @@ public class RunViews {
                 store.reviews(run.id()),
                 evaluations.isEmpty() ? null : evaluations.get(0),
                 evaluations,
-                previews.state(run.id()).orElse(null));
+                previews.state(run.id()).orElse(null),
+                validating);
     }
 }

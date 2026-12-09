@@ -107,7 +107,11 @@ public class PreviewService {
                 fail(runId, "빌드 실패: " + built.tail(1500));
                 return;
             }
+            removeOldImages(runId, image);
             docker.run(60, "rm", "-f", name);
+            if (properties.hasDockerNetwork()) {
+                ensureNetwork(properties.dockerNetwork());
+            }
             int port = reservePort(runId);
             var args = new java.util.ArrayList<>(java.util.List.of("run", "-d", "--name", name, "--label", "metricfolio.preview=" + runId,
                     "--memory", "2g", "-p", "127.0.0.1:" + port + ":" + benchmark.runtimePort()));
@@ -117,13 +121,13 @@ public class PreviewService {
             args.add(image);
             var ran = docker.run(120, args.toArray(String[]::new));
             if (!ran.ok()) {
+                docker.run(60, "rm", "-f", name);
                 fail(runId, "실행 실패: " + ran.tail(1500));
                 return;
             }
-            String probe = properties.hasDockerNetwork() ? "http://" + name + ":" + benchmark.runtimePort() + "/" : url(port) + "/";
             Instant until = Instant.now().plusSeconds(180);
             while (Instant.now().isBefore(until)) {
-                if (respond(probe)) {
+                if (ready(name, port, benchmark.runtimePort())) {
                     states.put(runId, new State(runId, Status.RUNNING, port, url(port), "실행 중", Instant.now()));
                     store.addEvent(runId, "PREVIEW_RUNNING", url(port));
                     return;
@@ -136,8 +140,42 @@ public class PreviewService {
                 Thread.sleep(1500);
             }
             fail(runId, "응답 대기 시간 초과: " + docker.run(30, "logs", "--tail", "60", name).tail(2000));
+            docker.run(60, "rm", "-f", name);
         } catch (Exception e) {
+            docker.run(60, "rm", "-f", name);
             fail(runId, e.getMessage());
+        }
+    }
+
+    /** 결과물 전용 네트워크. 플랫폼은 이 네트워크에 연결하지 않아 결과물 코드가 앱을 직접 호출할 수 없다. */
+    private void ensureNetwork(String network) {
+        if (!docker.run(20, "network", "inspect", network).ok()) {
+            docker.run(30, "network", "create", network);
+        }
+    }
+
+    /**
+     * 준비 확인. 네트워크를 분리한 경우 결과물 컨테이너의 네트워크 이름공간에 잠깐 붙는 확인용 컨테이너로 포트 열림을 본다.
+     * 그렇지 않으면 공개 포트로 직접 확인한다(플랫폼을 호스트에서 실행하는 개발 환경).
+     */
+    private boolean ready(String container, int hostPort, int containerPort) {
+        if (properties.hasDockerNetwork()) {
+            return docker.run(30, "run", "--rm", "--network", "container:" + container, PROBE_IMAGE, "nc", "-z", "-w", "2", "127.0.0.1",
+                    String.valueOf(containerPort)).ok();
+        }
+        return respond(url(hostPort) + "/");
+    }
+
+    /** 같은 실행의 이전 수집본 이미지를 지운다. */
+    private void removeOldImages(long runId, String keep) {
+        var listed = docker.run(30, "images", "metricfolio-run" + runId, "--format", "{{.Repository}}:{{.Tag}}");
+        if (!listed.ok()) {
+            return;
+        }
+        for (String image : listed.output().split("\\s+")) {
+            if (!image.isBlank() && !image.equals(keep)) {
+                docker.run(60, "image", "rm", image);
+            }
         }
     }
 
@@ -174,6 +212,8 @@ public class PreviewService {
         }
         throw new IllegalStateException("사용 가능한 미리보기 포트가 없습니다");
     }
+
+    static final String PROBE_IMAGE = "busybox:1.37";
 
     private String url(int port) {
         return "http://" + properties.publicHost() + ":" + port;

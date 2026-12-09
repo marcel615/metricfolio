@@ -43,14 +43,8 @@ services:
       - ${CODEX_SESSIONS_DIR:?CODEX_SESSIONS_DIR을 .env에 지정하세요}:/agent-logs/codex:ro
       - ${CLAUDE_PROJECTS_DIR:?CLAUDE_PROJECTS_DIR을 .env에 지정하세요}:/agent-logs/claude:ro
       - /var/run/docker.sock:/var/run/docker.sock
-    networks:
-      - default
-      - runs
+    # 결과물 컨테이너는 플랫폼이 만드는 별도 네트워크(METRICFOLIO_DOCKER_NETWORK)에서 실행하며 앱은 그 네트워크에 연결하지 않는다.
     restart: unless-stopped
 
 volumes:
   metricfolio-db:
-
-networks:
-  runs:
-    name: metricfolio-runs

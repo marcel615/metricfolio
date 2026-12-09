@@ -221,7 +221,9 @@ public class ReviewService {
             }
         }
         boolean valid = errors.isEmpty();
-        store.createReview(run.id(), valid, valid ? null : String.join("\n", errors), raw, model, effort, valid ? Json.write(scores) : null);
+        // 패키지는 최신 수집본으로 만들므로 가져온 리뷰도 그 수집본에 연결한다.
+        Long collectionId = store.latestCollection(run.id()).map(c -> c.id()).orElse(null);
+        store.createReview(run.id(), collectionId, valid, valid ? null : String.join("\n", errors), raw, model, effort, valid ? Json.write(scores) : null);
         store.addEvent(run.id(), valid ? "REVIEW_IMPORTED" : "REVIEW_REJECTED", valid ? model : String.join("; ", errors));
         return errors;
     }
