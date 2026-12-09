@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(${benchmark.title()})}"></head>
+<body>
+<header th:replace="~{layout :: nav('benchmarks')}"></header>
+<main>
+  <h1 th:text="${benchmark.title()}"></h1>
+  <p class="muted"><span th:text="${benchmark.category()}"></span> · 버전 <span th:text="${benchmark.version()}"></span> · 해시 <code th:text="${benchmark.shortHash()}"></code></p>
+  <div class="cols">
+    <section class="card">
+      <h2>고정 기술 스택</h2>
+      <ul><li th:each="s : ${benchmark.stack()}" th:text="${s}"></li></ul>
+      <h2>요구사항과 공통 검증</h2>
+      <table>
+        <thead><tr><th>ID</th><th>요구사항</th><th>자동 검증 항목</th></tr></thead>
+        <tbody>
+        <tr th:each="r : ${benchmark.requirements()}">
+          <td th:text="${r.id()}"></td><td th:text="${r.text()}"></td>
+          <td><span th:if="${r.checks().isEmpty()}" class="chip muted">미검증(사용자 평가)</span><code th:each="c : ${r.checks()}" th:text="${c}" class="tag"></code></td>
+        </tr>
+        </tbody>
+      </table>
+      <p class="small muted" th:each="n : ${benchmark.unverifiedNotes()}" th:text="${n}"></p>
+      <h2>평가 중점</h2>
+      <p th:text="${#strings.listJoin(benchmark.evaluationFocus(), ', ')}"></p>
+      <h2>사용자 평가 시 고려</h2>
+      <p th:text="${#strings.listJoin(benchmark.userEvaluationHints(), ', ')}"></p>
+    </section>
+    <section class="card">
+      <h2>공통 프롬프트 (TASK.md)</h2>
+      <pre class="prompt" th:text="${benchmark.prompt()}"></pre>
+    </section>
+  </div>
+  <section>
+    <h2>이 과제의 실행</h2>
+    <p class="muted" th:if="${runs.isEmpty()}">아직 실행이 없습니다.</p>
+    <table th:unless="${runs.isEmpty()}">
+      <thead><tr><th>실행</th><th>비교군</th><th>과제 버전</th><th>상태</th></tr></thead>
+      <tbody>
+      <tr th:each="v : ${runs}">
+        <td><a th:href="@{/runs/{id}(id=${v.run().id()})}" th:text="${v.label()}"></a></td>
+        <td th:text="${v.group().agentName()} + ' · ' + ${v.group().model()}"></td>
+        <td><span th:text="${v.run().benchmarkVersion()}"></span> <code th:text="${#strings.substring(v.run().benchmarkHash(), 0, 12)}"></code>
+          <span class="chip warn" th:if="${v.run().benchmarkHash() != benchmark.hash()}">현재 과제와 다름</span></td>
+        <td><span th:replace="~{layout :: chip(${v.run().status()})}"></span></td>
+      </tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>

@@ -1,2 +1,6 @@
 /data/
+/lab/
+.env
 node_modules/
+target/
+.idea/

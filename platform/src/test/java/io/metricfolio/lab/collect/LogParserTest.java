@@ -1,0 +1,136 @@
+package io.metricfolio.lab.collect;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class LogParserTest {
+
+    @TempDir
+    Path tmp;
+
+    static String codexSession(String cwd) {
+        return String.join("\n",
+                "{\"timestamp\":\"2026-12-09T10:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"s1\",\"cwd\":\"" + cwd + "\"}}",
+                "{\"timestamp\":\"2026-12-09T10:00:00.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"t1\",\"turn_attribution\":{\"turn_id\":\"t1\",\"turn_trigger\":\"composer\"}}}",
+                "{\"timestamp\":\"2026-12-09T10:00:00.100Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"item_completed\",\"item\":{\"type\":\"UserMessage\"}}}",
+                "{\"timestamp\":\"2026-12-09T10:00:05.000Z\",\"type\":\"response_item\",\"payload\":{\"type\":\"custom_tool_call\",\"name\":\"exec\",\"input\":\"cat C:\\\\skills\\\\debugging\\\\SKILL.md\"}}",
+                "{\"timestamp\":\"2026-12-09T10:00:06.000Z\",\"type\":\"response_item\",\"payload\":{\"type\":\"function_call\",\"name\":\"spawn_agent\",\"arguments\":\"{}\"}}",
+                "{\"timestamp\":\"2026-12-09T10:00:07.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":1000,\"cached_input_tokens\":600,\"output_tokens\":200,\"reasoning_output_tokens\":50}},\"rate_limits\":{\"primary\":{\"used_percent\":10,\"window_minutes\":300,\"resets_at\":1800000000},\"secondary\":{\"used_percent\":20,\"window_minutes\":10080,\"resets_at\":1800500000}}}}",
+                "{\"timestamp\":\"2026-12-09T10:10:00.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"t1\"}}",
+                // 사용자 입력 대기 5분 후 두 번째 턴(재작업)
+                "{\"timestamp\":\"2026-12-09T10:15:00.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"t2\",\"turn_attribution\":{\"turn_id\":\"t2\",\"turn_trigger\":\"composer\"}}}",
+                "{\"timestamp\":\"2026-12-09T10:15:00.100Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"item_completed\",\"item\":{\"type\":\"UserMessage\"}}}",
+                "{\"timestamp\":\"2026-12-09T10:15:01.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"g1\",\"turn_attribution\":{\"turn_id\":\"g1\",\"turn_trigger\":\"guardian_review\"}}}",
+                "{\"timestamp\":\"2026-12-09T10:15:02.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"g1\"}}",
+                "{\"timestamp\":\"2026-12-09T10:16:00.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":3000,\"cached_input_tokens\":2000,\"output_tokens\":500,\"reasoning_output_tokens\":120}},\"rate_limits\":{\"primary\":{\"used_percent\":14,\"window_minutes\":300,\"resets_at\":1800000000},\"secondary\":{\"used_percent\":21,\"window_minutes\":10080,\"resets_at\":1800500000}}}}",
+                "{\"timestamp\":\"2026-12-09T10:17:00.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"t2\"}}");
+    }
+
+    @Test
+    void codexMetricsFollowAgreedDefinitions() throws Exception {
+        Path f = tmp.resolve("rollout.jsonl");
+        Files.writeString(f, codexSession("C:\\\\lab\\\\ws"));
+        assertThat(CodexLogParser.sessionCwd(f)).isEqualTo("C:\\lab\\ws");
+
+        ParsedLog log = new CodexLogParser().parse(List.of(f));
+        Map<String, Object> m = MetricsBuilder.build(log, List.of(), "codex");
+
+        Map<?, ?> time = (Map<String, Object>) m.get("time");
+        // 10:00~10:10(600초) + 10:15~10:17(120초), 사용자 대기 5분 제외
+        assertThat(time.get("agentWorkSeconds")).isEqualTo(720.0);
+        assertThat(time.get("elapsedSeconds")).isEqualTo(1020.0);
+
+        Map<?, ?> tokens = (Map<String, Object>) m.get("tokens");
+        assertThat(tokens.get("input")).isEqualTo(3000L);
+        assertThat(tokens.get("output")).isEqualTo(500L);
+        assertThat(tokens.get("reasoning")).isEqualTo(120L);
+
+        Map<?, ?> five = (Map<String, Object>) ((Map<String, Object>) m.get("usage")).get("fiveHour");
+        assertThat(five.get("status")).isEqualTo("COLLECTED");
+        assertThat(five.get("start")).isEqualTo(10.0);
+        assertThat(five.get("end")).isEqualTo(14.0);
+        assertThat(five.get("deltaPp")).isEqualTo(4.0);
+
+        Map<?, ?> interaction = (Map<String, Object>) m.get("interaction");
+        assertThat(interaction.get("interventions")).isEqualTo(1);
+        assertThat(interaction.get("rework")).isEqualTo(1L);
+
+        Map<?, ?> process = (Map<String, Object>) m.get("process");
+        assertThat((Map<String, Object>) process.get("skills")).containsEntry("debugging", 1);
+        assertThat(process.get("delegations")).isEqualTo(1);
+        assertThat(process.get("toolCalls")).isEqualTo(2);
+    }
+
+    @Test
+    void usageResetIsNotComparableAndMissingIsNotZero() {
+        var samples = List.of(
+                new ParsedLog.RateSample(java.time.Instant.parse("2026-12-09T10:00:00Z"), 80.0, 1800000000L, null, null, "t"),
+                new ParsedLog.RateSample(java.time.Instant.parse("2026-12-09T11:00:00Z"), 3.0, 1800018000L, null, null, "t"));
+        Map<String, Object> five = MetricsBuilder.window(samples, ParsedLog.RateSample::fiveHourPct, ParsedLog.RateSample::fiveHourResetsAt, "5시간");
+        assertThat(five.get("status")).isEqualTo("NOT_COMPARABLE");
+        assertThat(five).doesNotContainKey("deltaPp");
+
+        Map<String, Object> weekly = MetricsBuilder.window(samples, ParsedLog.RateSample::weeklyPct, ParsedLog.RateSample::weeklyResetsAt, "주간");
+        assertThat(weekly.get("status")).isEqualTo("NOT_COLLECTED");
+        assertThat(weekly).doesNotContainKeys("start", "end", "deltaPp");
+    }
+
+    @Test
+    void claudeTranscriptDedupesUsageAndSeparatesSkillsToolsDelegation() throws Exception {
+        String cwd = "C:\\\\lab\\\\ws";
+        Path f = tmp.resolve("s.jsonl");
+        Files.writeString(f, String.join("\n",
+                "{\"type\":\"user\",\"cwd\":\"" + cwd + "\",\"sessionId\":\"c1\",\"timestamp\":\"2026-12-09T10:00:00Z\",\"message\":{\"role\":\"user\",\"content\":\"TASK.md를 수행하세요\"}}",
+                "{\"type\":\"assistant\",\"timestamp\":\"2026-12-09T10:00:10Z\",\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"tool_use\",\"name\":\"Skill\",\"input\":{\"skill\":\"hansam:design\"}}],\"usage\":{\"input_tokens\":10,\"cache_creation_input_tokens\":100,\"cache_read_input_tokens\":0,\"output_tokens\":20}}}",
+                "{\"type\":\"assistant\",\"timestamp\":\"2026-12-09T10:00:11Z\",\"message\":{\"id\":\"m1\",\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{}}],\"usage\":{\"input_tokens\":10,\"cache_creation_input_tokens\":100,\"cache_read_input_tokens\":0,\"output_tokens\":20}}}",
+                "{\"type\":\"user\",\"timestamp\":\"2026-12-09T10:00:12Z\",\"toolUseResult\":{},\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"ok\"}]}}",
+                "{\"type\":\"assistant\",\"timestamp\":\"2026-12-09T10:05:00Z\",\"message\":{\"id\":\"m2\",\"content\":[{\"type\":\"tool_use\",\"name\":\"Agent\",\"input\":{\"subagent_type\":\"reviewer\"}}],\"usage\":{\"input_tokens\":5,\"cache_read_input_tokens\":50,\"output_tokens\":30,\"output_tokens_details\":{\"thinking_tokens\":7}}}}",
+                "{\"type\":\"user\",\"isMeta\":true,\"timestamp\":\"2026-12-09T10:05:01Z\",\"message\":{\"role\":\"user\",\"content\":\"meta\"}}",
+                "{\"type\":\"user\",\"timestamp\":\"2026-12-09T10:20:00Z\",\"message\":{\"role\":\"user\",\"content\":\"버튼 색을 고쳐 주세요\"}}",
+                "{\"type\":\"assistant\",\"timestamp\":\"2026-12-09T10:22:00Z\",\"message\":{\"id\":\"m3\",\"content\":[{\"type\":\"text\",\"text\":\"done\"}],\"usage\":{\"input_tokens\":1,\"output_tokens\":2}}}"));
+        assertThat(ClaudeLogParser.firstCwd(f)).isEqualTo("C:\\lab\\ws");
+        assertThat(ClaudeLogParser.encodeProjectDir("C:\\lab\\ws")).isEqualTo("C--lab-ws");
+
+        ParsedLog log = new ClaudeLogParser().parse(List.of(new ClaudeLogParser.Source(f, false)));
+        Map<String, Object> m = MetricsBuilder.build(log, List.of(), "statusline");
+        Map<?, ?> tokens = (Map<String, Object>) m.get("tokens");
+        assertThat(tokens.get("input")).isEqualTo(16L);
+        assertThat(tokens.get("cacheWrite")).isEqualTo(100L);
+        assertThat(tokens.get("cachedInput")).isEqualTo(50L);
+        assertThat(tokens.get("output")).isEqualTo(52L);
+        assertThat(tokens.get("reasoning")).isEqualTo(7L);
+
+        Map<?, ?> time = (Map<String, Object>) m.get("time");
+        assertThat(time.get("agentWorkSeconds")).isEqualTo(300.0 + 120.0);
+        Map<?, ?> interaction = (Map<String, Object>) m.get("interaction");
+        assertThat(interaction.get("userMessages")).isEqualTo(2);
+        assertThat(interaction.get("rework")).isEqualTo(1L);
+        Map<?, ?> process = (Map<String, Object>) m.get("process");
+        assertThat((List<Object>) process.get("skillSequence")).containsExactly("hansam:design");
+        assertThat((Map<String, Object>) process.get("tools")).containsEntry("Bash", 1).containsEntry("Skill", 1).containsEntry("Agent", 1);
+        assertThat(process.get("delegations")).isEqualTo(1);
+
+        Map<?, ?> five = (Map<String, Object>) ((Map<String, Object>) m.get("usage")).get("fiveHour");
+        assertThat(five.get("status")).isEqualTo("NOT_COLLECTED");
+    }
+
+    @Test
+    void statusLineSnapshotsProvideClaudeUsage() throws Exception {
+        Path f = tmp.resolve("claude-usage.jsonl");
+        Files.writeString(f, String.join("\n",
+                "{\"ts\":\"2026-12-09T10:00:00Z\",\"rateLimits\":null}",
+                "{\"ts\":\"2026-12-09T10:01:00Z\",\"rateLimits\":{\"five_hour\":{\"used_percentage\":12.5,\"resets_at\":1800000000},\"seven_day\":{\"used_percentage\":30,\"resets_at\":1800500000}}}",
+                "garbage",
+                "{\"ts\":\"2026-12-09T10:30:00Z\",\"rateLimits\":{\"five_hour\":{\"used_percentage\":19,\"resets_at\":1800000000},\"seven_day\":{\"used_percentage\":31.5,\"resets_at\":1800500000}}}"));
+        var samples = CollectionService.readStatusLine(f);
+        assertThat(samples).hasSize(2);
+        Map<String, Object> weekly = MetricsBuilder.window(samples, ParsedLog.RateSample::weeklyPct, ParsedLog.RateSample::weeklyResetsAt, "주간");
+        assertThat(weekly.get("deltaPp")).isEqualTo(1.5);
+    }
+}

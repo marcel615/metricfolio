@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('소스')}"></head>
+<body>
+<header th:replace="~{layout :: nav('experiments')}"></header>
+<main>
+  <p class="crumbs"><a th:href="@{/runs/{id}(id=${v.run().id()})}" th:text="${v.label()}"></a> › 소스 스냅샷</p>
+  <div class="source">
+    <nav class="files">
+      <a th:each="f : ${files}" th:href="@{/runs/{id}/source(id=${v.run().id()}, path=${f})}" th:text="${f}" th:classappend="${f == path} ? 'on'"></a>
+    </nav>
+    <div>
+      <h2 th:text="${path} ?: '파일을 선택하세요'"></h2>
+      <pre class="code" th:if="${content != null}" th:text="${content}"></pre>
+    </div>
+  </div>
+</main>
+</body>
+</html>

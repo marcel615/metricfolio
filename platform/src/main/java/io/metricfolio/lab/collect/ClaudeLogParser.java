@@ -1,0 +1,176 @@
+package io.metricfolio.lab.collect;
+
+import io.metricfolio.lab.support.Json;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * Claude Code 대화 기록(~/.claude/projects/&lt;encoded-cwd&gt;/*.jsonl, 하위 에이전트는 &lt;session&gt;/subagents/*.jsonl) 파서.
+ *
+ * <ul>
+ * <li>토큰: assistant 메시지 usage를 message.id 기준으로 중복 제거해 합산(입력·캐시 생성·캐시 읽기·출력·thinking)</li>
+ * <li>사용자 메시지: 메인 기록의 type=user 중 isMeta·tool_result·명령 출력이 아닌 입력</li>
+ * <li>턴: 사용자 메시지부터 다음 사용자 메시지 전 마지막 assistant 기록까지</li>
+ * <li>도구: tool_use 이름, Skill은 Skill 도구 input.skill, 위임은 Agent/Task 도구</li>
+ * <li>사용률: 대화 기록에 없음. statusLine 스냅샷(.metricfolio/claude-usage.jsonl)을 별도로 읽는다.</li>
+ * </ul>
+ */
+public class ClaudeLogParser {
+
+    private static final Set<String> DELEGATION_TOOLS = Set.of("Agent", "Task");
+
+    public record Source(Path file, boolean subagent) {
+    }
+
+    public ParsedLog parse(List<Source> files) {
+        ParsedLog log = new ParsedLog("anthropic");
+        Set<String> seenMessages = new HashSet<>();
+        for (Source source : files) {
+            parseFile(source, log, seenMessages);
+        }
+        log.turns.sort((a, b) -> a.start().compareTo(b.start()));
+        log.userMessages.sort(Instant::compareTo);
+        return log;
+    }
+
+    /** 기록에서 처음 나타나는 cwd. */
+    public static String firstCwd(Path file) {
+        try (var lines = Files.lines(file)) {
+            return lines.limit(50).map(l -> {
+                try {
+                    return Json.tree(l).path("cwd").asString(null);
+                } catch (RuntimeException e) {
+                    return null;
+                }
+            }).filter(c -> c != null && !c.isBlank()).findFirst().orElse(null);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Claude Code의 프로젝트 디렉터리 이름 규칙: 영숫자가 아닌 문자를 '-'로 바꾼다. */
+    public static String encodeProjectDir(String cwd) {
+        return cwd.replaceAll("[^A-Za-z0-9]", "-");
+    }
+
+    private void parseFile(Source source, ParsedLog log, Set<String> seenMessages) {
+        List<String> lines;
+        try {
+            lines = Files.readAllLines(source.file());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        String sessionId = null;
+        Instant first = null;
+        Instant last = null;
+        List<Instant> prompts = new ArrayList<>();
+        List<Instant> assistantTimes = new ArrayList<>();
+        for (String line : lines) {
+            if (line.isBlank()) {
+                continue;
+            }
+            JsonNode j;
+            try {
+                j = Json.tree(line);
+            } catch (RuntimeException e) {
+                log.warnings.add("Claude 기록 줄 해석 실패: " + source.file().getFileName());
+                continue;
+            }
+            String type = j.path("type").asString("");
+            if (!"user".equals(type) && !"assistant".equals(type)) {
+                continue;
+            }
+            Instant at = CodexLogParser.parseInstant(j.path("timestamp").asString(null));
+            if (at != null) {
+                first = first == null ? at : first;
+                last = at;
+            }
+            sessionId = sessionId == null ? j.path("sessionId").asString(null) : sessionId;
+            JsonNode message = j.path("message");
+            if ("assistant".equals(type)) {
+                if (at != null) {
+                    assistantTimes.add(at);
+                }
+                String id = message.path("id").asString(j.path("requestId").asString(j.path("uuid").asString("")));
+                JsonNode usage = message.path("usage");
+                if (usage.isObject() && seenMessages.add(id)) {
+                    log.tokensFound = true;
+                    log.inputTokens += usage.path("input_tokens").asLong(0);
+                    log.cacheWriteTokens += usage.path("cache_creation_input_tokens").asLong(0);
+                    log.cachedInputTokens += usage.path("cache_read_input_tokens").asLong(0);
+                    log.outputTokens += usage.path("output_tokens").asLong(0);
+                    log.reasoningTokens += usage.path("output_tokens_details").path("thinking_tokens").asLong(0);
+                }
+                for (JsonNode c : message.path("content")) {
+                    if ("tool_use".equals(c.path("type").asString(""))) {
+                        String name = c.path("name").asString("tool");
+                        log.tool(name);
+                        if ("Skill".equals(name)) {
+                            log.skillSequence.add(c.path("input").path("skill").asString(c.path("input").path("command").asString("?")));
+                        } else if (DELEGATION_TOOLS.contains(name)) {
+                            log.delegations.add(c.path("input").path("subagent_type").asString(c.path("input").path("description").asString(name)));
+                        }
+                    }
+                }
+            } else if (!source.subagent() && !j.path("isSidechain").asBoolean(false) && isUserPrompt(j, message) && at != null) {
+                prompts.add(at);
+            }
+        }
+        if (!source.subagent()) {
+            log.userMessages.addAll(prompts);
+            for (int i = 0; i < prompts.size(); i++) {
+                Instant start = prompts.get(i);
+                Instant next = i + 1 < prompts.size() ? prompts.get(i + 1) : null;
+                Instant end = start;
+                for (Instant a : assistantTimes) {
+                    if (!a.isBefore(start) && (next == null || a.isBefore(next)) && a.isAfter(end)) {
+                        end = a;
+                    }
+                }
+                log.turns.add(new ParsedLog.Turn(start, end));
+            }
+        }
+        log.sessions.add(new ParsedLog.Session(source.file().getFileName().toString(), sessionId,
+                source.subagent() ? "subagent" : "session", first, last));
+    }
+
+    static boolean isUserPrompt(JsonNode entry, JsonNode message) {
+        if (entry.path("isMeta").asBoolean(false) || entry.has("toolUseResult")) {
+            return false;
+        }
+        JsonNode content = message.path("content");
+        String text;
+        if (content.isString()) {
+            text = content.asString();
+        } else if (content.isArray()) {
+            StringBuilder sb = new StringBuilder();
+            for (JsonNode c : content) {
+                String ct = c.path("type").asString("");
+                if ("tool_result".equals(ct)) {
+                    return false;
+                }
+                if ("text".equals(ct)) {
+                    sb.append(c.path("text").asString(""));
+                }
+            }
+            text = sb.toString();
+            if (text.isEmpty()) {
+                return false;
+            }
+        } else {
+            return false;
+        }
+        String t = text.stripLeading();
+        return !(t.startsWith("<local-command-stdout>") || t.startsWith("<local-command-stderr>") || t.startsWith("<local-command-caveat>")
+                || t.startsWith("<bash-stdout>") || t.startsWith("<bash-stderr>") || t.startsWith("[Request interrupted")
+                || t.startsWith("<task-notification>") || t.startsWith("<system-reminder>"));
+    }
+}

@@ -1,0 +1,23 @@
+{
+  "id": "space-explorer",
+  "version": "1.0.0",
+  "title": "우주 탐사 웹사이트",
+  "category": "프론트엔드 중심 경량 풀스택",
+  "summary": "8개 행성 탐색·비교, 탐사 임무, 즐겨찾기와 반응형 화면을 갖춘 우주 테마 웹사이트",
+  "toolchain": "jvm-node",
+  "stack": ["Java 21", "Spring Boot 4.2.0 (Maven)", "Spring Data JPA + H2 파일 DB", "React 19.3 + TypeScript 7.0 + Vite 8.4", "Vitest 5.1", "JUnit (Spring Boot Test)"],
+  "requirements": [
+    { "id": "SE-R1", "text": "우주 테마 메인 화면 제공", "checks": ["se-ui-served"] },
+    { "id": "SE-R2", "text": "8개 행성 목록·상세가 공통 데이터와 일치", "checks": ["se-planets", "se-planet-detail"] },
+    { "id": "SE-R3", "text": "두 행성 특성 비교", "checks": ["se-compare"] },
+    { "id": "SE-R4", "text": "탐사 임무 목록·상세·행성별 조회", "checks": ["se-missions", "se-mission-filter"] },
+    { "id": "SE-R5", "text": "즐겨찾기 추가·제거와 저장(재시작 후 유지)", "checks": ["se-favorites", "se-favorites-persist"] },
+    { "id": "SE-R6", "text": "데스크톱·모바일 반응형 화면", "checks": [] },
+    { "id": "SE-R7", "text": "핵심 기능 자동화 테스트", "checks": ["se-agent-tests"] }
+  ],
+  "unverifiedNotes": ["반응형 화면(SE-R6)과 시각적 완성도는 자동 검증하지 않으며 사용자 체험 평가로 확인한다."],
+  "evaluationFocus": ["시각적 완성도", "일관성", "UI/UX", "컴포넌트 구조", "상태 관리", "반응형", "유지보수성"],
+  "userEvaluationHints": ["시각적 완성도", "반응형 화면", "행성 탐색과 비교 경험"],
+  "runtime": { "port": 8080 },
+  "validation": { "script": "validation/validate.mjs" }
+}

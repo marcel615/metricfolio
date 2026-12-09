@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('벤치마크')}"></head>
+<body>
+<header th:replace="~{layout :: nav('benchmarks')}"></header>
+<main>
+  <h1>벤치마크</h1>
+  <p class="muted">공통 과제는 저장소의 <code>benchmarks/</code>에서 버전 관리됩니다. 실행마다 과제 버전과 내용 해시를 기록해 같은 기준인지 대조합니다.</p>
+  <section class="grid3">
+    <article class="card" th:each="b : ${benchmarks}">
+      <h3><a th:href="@{/benchmarks/{id}(id=${b.id()})}" th:text="${b.title()}"></a></h3>
+      <p class="muted" th:text="${b.category()}"></p>
+      <p th:text="${b.summary()}"></p>
+      <p class="small">버전 <span th:text="${b.version()}"></span> · 해시 <code th:text="${b.shortHash()}"></code> · 요구사항 <span th:text="${b.requirements().size()}"></span>개</p>
+    </article>
+  </section>
+</main>
+</body>
+</html>

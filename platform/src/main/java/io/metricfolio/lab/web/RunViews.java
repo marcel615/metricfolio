@@ -1,0 +1,63 @@
+package io.metricfolio.lab.web;
+
+import io.metricfolio.lab.LabProperties;
+import io.metricfolio.lab.benchmark.BenchmarkCatalog;
+import io.metricfolio.lab.preview.PreviewService;
+import io.metricfolio.lab.store.LabStore;
+import io.metricfolio.lab.store.Records.Collection;
+import io.metricfolio.lab.store.Records.Review;
+import io.metricfolio.lab.store.Records.Run;
+import io.metricfolio.lab.store.Records.UserEvaluation;
+import io.metricfolio.lab.store.Records.Validation;
+import io.metricfolio.lab.support.Json;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import org.springframework.stereotype.Component;
+
+/** 실행 화면 모델 조립. */
+@Component
+public class RunViews {
+
+    private final LabStore store;
+    private final BenchmarkCatalog catalog;
+    private final PreviewService previews;
+    private final LabProperties properties;
+
+    public RunViews(LabStore store, BenchmarkCatalog catalog, PreviewService previews, LabProperties properties) {
+        this.store = store;
+        this.catalog = catalog;
+        this.previews = previews;
+        this.properties = properties;
+    }
+
+    public RunView view(long runId) {
+        Run run = store.run(runId).orElseThrow(() -> new NoSuchElementException("실행 없음: " + runId));
+        return view(run);
+    }
+
+    public RunView view(Run run) {
+        Collection collection = store.latestCollection(run.id()).orElse(null);
+        Validation validation = store.latestValidation(run.id()).orElse(null);
+        Map<String, Object> validationResult = validation == null || validation.resultJson() == null ? null : Json.map(validation.resultJson());
+        Review review = store.latestValidReview(run.id()).orElse(null);
+        List<UserEvaluation> evaluations = store.userEvaluations(run.id());
+        return new RunView(run,
+                store.experiment(run.experimentId()).orElseThrow(),
+                store.group(run.groupId()),
+                catalog.get(run.benchmarkId()),
+                properties.toHostPath(Path.of(run.workspaceDir())),
+                collection,
+                collection == null ? null : Json.map(collection.metricsJson()),
+                collection == null ? List.of() : Json.list(collection.sourcesJson()),
+                validation,
+                validationResult,
+                review,
+                review == null ? null : Json.map(review.scoresJson()),
+                store.reviews(run.id()),
+                evaluations.isEmpty() ? null : evaluations.get(0),
+                evaluations,
+                previews.state(run.id()).orElse(null));
+    }
+}

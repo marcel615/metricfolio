@@ -1,0 +1,29 @@
+server:
+  # 루프백에만 바인딩한다. 컨테이너 실행 시 compose가 METRICFOLIO_BIND_ADDRESS=0.0.0.0을 주고 호스트 공개는 127.0.0.1로 제한한다.
+  address: ${METRICFOLIO_BIND_ADDRESS:127.0.0.1}
+  port: ${METRICFOLIO_PORT:8080}
+  servlet:
+    session:
+      # URL에 세션 ID(;jsessionid)를 붙이지 않는다.
+      tracking-modes: cookie
+spring:
+  application:
+    name: metricfolio-lab
+  datasource:
+    url: ${METRICFOLIO_DB_URL:jdbc:postgresql://localhost:5432/metricfolio}
+    username: ${METRICFOLIO_DB_USER:metricfolio}
+    password: ${METRICFOLIO_DB_PASSWORD:metricfolio}
+  servlet:
+    multipart:
+      max-file-size: 5MB
+metricfolio:
+  home: ${METRICFOLIO_HOME:./lab}
+  host-home: ${METRICFOLIO_HOST_HOME:}
+  benchmarks-dir: ${METRICFOLIO_BENCHMARKS:../benchmarks}
+  codex-sessions-dir: ${METRICFOLIO_CODEX_SESSIONS:}
+  claude-projects-dir: ${METRICFOLIO_CLAUDE_PROJECTS:}
+  docker-network: ${METRICFOLIO_DOCKER_NETWORK:}
+  public-host: localhost
+  preview-port-start: ${METRICFOLIO_PREVIEW_PORT_START:18100}
+  preview-port-end: ${METRICFOLIO_PREVIEW_PORT_END:18199}
+  validation-timeout-minutes: 40
