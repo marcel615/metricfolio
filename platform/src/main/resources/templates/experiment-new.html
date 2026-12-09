@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('새 실험')}"></head>
+<body>
+<header th:replace="~{layout :: nav('experiments')}"></header>
+<main>
+  <h1>새 실험</h1>
+  <div th:replace="~{layout :: flash}"></div>
+  <form method="post" th:action="@{/experiments}" class="card form">
+    <label>실험 이름 <input name="name" required maxlength="200" placeholder="예: Codex vs Claude Code 1차"></label>
+    <label>설명 <textarea name="description" rows="2" placeholder="실험 목적과 조건"></textarea></label>
+    <fieldset>
+      <legend>벤치마크 (하나 이상)</legend>
+      <label class="check" th:each="b : ${benchmarks}">
+        <input type="checkbox" name="benchmarks" th:value="${b.id()}"> <span th:text="${b.title()} + ' — ' + ${b.category()}"></span>
+      </label>
+    </fieldset>
+    <fieldset>
+      <legend>비교군</legend>
+      <p class="small muted">비교군마다 에이전트·모델·추론 강도·워크플로우(버전·지침)를 기록합니다. Hansam 등 워크플로우 사용은 선택입니다.</p>
+      <div id="groups">
+        <div class="group-row" th:each="i : ${#numbers.sequence(1, 2)}">
+          <input name="groupLabel" th:placeholder="${i == 1} ? '비교군 이름 (예: A)' : '비교군 이름 (예: B)'">
+          <select name="groupAgent"><option value="codex">Codex</option><option value="claude-code">Claude Code</option></select>
+          <input name="groupModel" placeholder="모델 (예: gpt-6.1-sol)">
+          <input name="groupEffort" placeholder="추론 강도 (예: high)">
+          <input name="groupWorkflow" placeholder="워크플로우 (예: Hansam, 없음)">
+          <input name="groupWorkflowVersion" placeholder="워크플로우 버전">
+          <input name="groupInstructions" placeholder="지침 요약">
+        </div>
+      </div>
+      <button type="button" class="btn" data-add-group>비교군 추가</button>
+    </fieldset>
+    <button class="btn primary" type="submit">실험 만들기</button>
+  </form>
+</main>
+</body>
+</html>

@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('오류')}"></head>
+<body>
+<header th:replace="~{layout :: nav('')}"></header>
+<main>
+  <h1 th:text="${status} == 404 ? '찾을 수 없습니다' : '요청을 처리할 수 없습니다'"></h1>
+  <p class="flash bad" th:text="${message}"></p>
+  <p><a href="javascript:history.back()">이전 화면으로</a></p>
+</main>
+</body>
+</html>

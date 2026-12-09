@@ -1,0 +1,25 @@
+{
+  "id": "traffic-sim",
+  "version": "1.0.0",
+  "title": "도시 교통 시뮬레이터",
+  "category": "백엔드 중심 풀스택·알고리즘",
+  "summary": "교차로 4개의 차량·신호를 서버에서 시뮬레이션하고 통계와 결과를 저장·시각화하는 웹 시뮬레이터",
+  "toolchain": "jvm-node",
+  "stack": ["Java 21", "Spring Boot 4.2.0 (Maven)", "Spring Data JPA + H2 파일 DB", "React 19.3 + TypeScript 7.0 + Vite 8.4", "Vitest 5.1", "JUnit (Spring Boot Test)"],
+  "requirements": [
+    { "id": "TS-R1", "text": "교차로 4개, 차량 생성·이동·정차·도착", "checks": ["ts-create", "ts-spawn", "ts-stop-at-red", "ts-arrival"] },
+    { "id": "TS-R2", "text": "적색·녹색 신호 제어", "checks": ["ts-signal-phase"] },
+    { "id": "TS-R3", "text": "차량 생성 빈도와 신호 주기 설정 반영", "checks": ["ts-config"] },
+    { "id": "TS-R4", "text": "시작·일시정지·초기화", "checks": ["ts-run-pause", "ts-reset"] },
+    { "id": "TS-R5", "text": "통계(평균 대기·통과 수·혼잡도)가 실제 시뮬레이션과 일치", "checks": ["ts-stats-consistency"] },
+    { "id": "TS-R6", "text": "서버 측 핵심 상태·로직과 입력 검증", "checks": ["ts-server-state", "ts-errors"] },
+    { "id": "TS-R7", "text": "조건·결과 저장과 재조회(재시작 후 유지)", "checks": ["ts-results", "ts-results-persist"] },
+    { "id": "TS-R8", "text": "프론트엔드 화면 제공", "checks": ["ts-ui-served"] },
+    { "id": "TS-R9", "text": "핵심 로직 자동화 테스트", "checks": ["ts-agent-tests"] }
+  ],
+  "unverifiedNotes": ["2D 차량·신호 표시와 통계 차트의 실제 화면 품질은 자동 검증하지 않으며 사용자 체험 평가로 확인한다."],
+  "evaluationFocus": ["도메인 설계", "서버 책임·상태 관리", "계산 정확성", "영속성", "통합 품질"],
+  "userEvaluationHints": ["설정 조작", "차량·신호 표시 이해 가능성", "통계 확인 편의성"],
+  "runtime": { "port": 8080 },
+  "validation": { "script": "validation/validate.mjs" }
+}

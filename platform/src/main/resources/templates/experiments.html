@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('실험')}"></head>
+<body>
+<header th:replace="~{layout :: nav('experiments')}"></header>
+<main>
+  <div class="row-between"><h1>실험</h1><a class="btn primary" th:href="@{/experiments/new}">새 실험</a></div>
+  <p class="muted" th:if="${rows.isEmpty()}">아직 실험이 없습니다.</p>
+  <table th:unless="${rows.isEmpty()}">
+    <thead><tr><th>실험</th><th>벤치마크</th><th>비교군</th><th>실행 수</th><th>생성</th></tr></thead>
+    <tbody>
+    <tr th:each="row : ${rows}">
+      <td><a th:href="@{/experiments/{id}(id=${row.experiment.id()})}" th:text="${row.experiment.name()}"></a></td>
+      <td th:text="${#strings.listJoin(row.benchmarks, ', ')}"></td>
+      <td><span th:each="g : ${row.groups}" class="tag" th:text="${g.label()} + ' · ' + ${g.agentName()}"></span></td>
+      <td th:text="${row.runs}"></td>
+      <td th:text="${@fmt.time(row.experiment.createdAt())}"></td>
+    </tr>
+    </tbody>
+  </table>
+</main>
+</body>
+</html>

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(${v.label()})}"></head>
+<body th:attr="data-refresh=${autoRefresh} ? '5' : null">
+<header th:replace="~{layout :: nav('experiments')}"></header>
+<main>
+  <div th:replace="~{layout :: flash}"></div>
+  <p class="crumbs"><a th:href="@{/experiments/{id}(id=${v.experiment().id()})}" th:text="${v.experiment().name()}"></a> ›
+    <a th:href="@{/benchmarks/{id}(id=${v.benchmark().id()})}" th:text="${v.benchmark().title()}"></a></p>
+  <div class="row-between">
+    <h1 th:text="${v.group().label()} + ' · ' + ${v.benchmark().title()} + ' #' + ${v.run().attempt()}"></h1>
+    <span th:replace="~{layout :: chip(${v.run().status()})}"></span>
+  </div>
+
+  <ol class="progress">
+    <li class="done">작업 공간 준비</li>
+    <li th:classappend="${v.collection() != null or detected != null and detected.total() > 0} ? 'done'">외부 에이전트 실행</li>
+    <li th:classappend="${v.run().submittedAt() != null} ? 'done'">과제 수행 완료</li>
+    <li th:classappend="${v.collection() != null} ? 'done'">데이터 수집</li>
+    <li th:classappend="${v.summary() != null} ? 'done'">공통 검증</li>
+    <li th:classappend="${v.review() != null} ? 'done'">독립 AI 리뷰</li>
+    <li th:classappend="${v.userEvaluation() != null} ? 'done'">사용자 평가</li>
+  </ol>
+
+  <div class="cols">
+    <section class="panel">
+      <h3>외부 에이전트 실행 안내</h3>
+      <p>아래 독립 작업 공간에서 <strong th:text="${v.group().agentName()}"></strong>(모델 <span th:text="${v.group().model()}"></span>)을 실행하고 다음 공통 시작 프롬프트를 그대로 입력하세요. 측정 중에는 다른 세션을 사용하지 마세요.</p>
+      <p class="copy"><code th:text="${v.workspaceHostPath()}"></code></p>
+      <p class="copy"><code>이 작업 공간의 TASK.md에 정의된 과제를 수행하세요.</code></p>
+      <ul class="small muted">
+        <li>작업 공간에는 이 과제의 공통 자료만 있으며 다른 비교군의 결과는 포함되지 않습니다.</li>
+        <li th:if="${v.group().agent() == 'claude-code'}">Claude Code 구독 사용률은 작업 공간의 statusLine 설정으로 기록됩니다. 대화형 <code>claude</code> 세션에서 실행해야 하며, 비대화형(-p) 실행은 사용률이 미수집됩니다.</li>
+        <li th:if="${v.group().agent() == 'codex'}">Codex 사용률·토큰은 세션 로그(~/.codex/sessions)에서 작업 공간 경로로 찾아 수집합니다.</li>
+      </ul>
+      <p>
+        <a class="btn small" th:href="@{/runs/{id}(id=${v.run().id()}, detect=true)}">로그 감지</a>
+        <span th:if="${detected != null}" th:text="'감지된 세션 로그: Codex ' + ${detected.codex().size()} + '개, Claude Code ' + ${detected.claude().size()} + '개'"></span>
+      </p>
+      <form method="post" th:action="@{/runs/{id}/submit(id=${v.run().id()})}" class="inline" th:if="${v.run().submittedAt() == null}">
+        <button class="btn primary" type="submit">수행 완료 · 결과 수집</button>
+      </form>
+      <form method="post" th:action="@{/runs/{id}/collect(id=${v.run().id()})}" class="inline" th:if="${v.run().submittedAt() != null}">
+        <button class="btn" type="submit">다시 수집</button>
+      </form>
+    </section>
+    <section th:replace="~{panels :: conditions(${v})}"></section>
+  </div>
+
+  <div class="cols">
+    <section th:replace="~{panels :: efficiency(${v})}"></section>
+    <section th:replace="~{panels :: process(${v})}"></section>
+  </div>
+
+  <section class="panel" th:if="${v.collection() != null}">
+    <h3>수집 원본</h3>
+    <p class="small muted">수집 <span th:text="${@fmt.time(v.collection().collectedAt())}"></span> · <a th:href="@{/runs/{id}/source(id=${v.run().id()})}">소스 보기</a></p>
+    <table class="compact">
+      <thead><tr><th>출처</th><th>종류</th><th>원본 경로</th><th>SHA-256</th></tr></thead>
+      <tbody><tr th:each="s : ${v.sources()}">
+        <td th:text="${s['provider']}"></td><td th:text="${s['kind']}"></td>
+        <td><a th:href="@{/runs/{id}/artifact(id=${v.run().id()}, path=${s['storedPath']})}" th:text="${s['originalPath']}"></a></td>
+        <td><code th:text="${#strings.substring(s['sha256'], 0, 12)}"></code></td>
+      </tr></tbody>
+    </table>
+  </section>
+
+  <section class="panel" id="preview-section">
+    <h3>결과물 실행</h3>
+    <div th:replace="~{panels :: preview(${v}, ${'/runs/' + v.run().id()})}"></div>
+  </section>
+
+  <div class="cols" id="validation">
+    <div>
+      <section th:replace="~{panels :: validation(${v})}"></section>
+      <form method="post" th:action="@{/runs/{id}/validate(id=${v.run().id()})}" th:if="${v.collection() != null and !v.validationRunning()}">
+        <button class="btn" type="submit">공통 검증 실행</button>
+      </form>
+    </div>
+    <div id="review">
+      <section th:replace="~{panels :: review(${v}, ${criteria})}"></section>
+      <section class="panel">
+        <h4>독립 리뷰 진행</h4>
+        <ol class="small">
+          <li><a th:href="@{/runs/{id}/review-package(id=${v.run().id()})}">평가 패키지 내려받기</a> (비교군 정보 제외, 제출물 ID <code th:text="${v.run().blindId()}"></code>)</li>
+          <li>별도의 GPT 일반 채팅에 패키지를 제공하고 REVIEW_INSTRUCTIONS.md에 따라 JSON 결과를 받습니다. 같은 실험에서는 같은 모델·추론 강도·기준을 유지하세요.</li>
+          <li>결과 JSON을 가져옵니다.</li>
+        </ol>
+        <form method="post" enctype="multipart/form-data" th:action="@{/runs/{id}/reviews(id=${v.run().id()})}">
+          <input type="file" name="file" accept=".json,application/json">
+          <textarea name="json" rows="3" placeholder="또는 JSON을 붙여 넣기"></textarea>
+          <button class="btn" type="submit" th:disabled="${v.collection() == null}">리뷰 결과 가져오기</button>
+        </form>
+        <details th:if="${!v.reviews().isEmpty()}">
+          <summary>가져오기 이력</summary>
+          <ul class="small"><li th:each="r : ${v.reviews()}"><span th:text="${@fmt.time(r.importedAt())}"></span>
+            <span class="chip" th:classappend="${r.valid()} ? 'good' : 'bad'" th:text="${r.valid()} ? '유효' : '거부'"></span>
+            <span th:text="${r.errors()}"></span></li></ul>
+        </details>
+      </section>
+    </div>
+  </div>
+
+  <div class="cols" id="user-evaluation">
+    <section th:replace="~{panels :: userEval(${v})}"></section>
+    <section class="panel">
+      <h4>사용자 평가 입력</h4>
+      <p class="small muted">결과물을 직접 실행·조작한 뒤 평가하세요. 다시 저장하면 이력에 추가되고 최신 평가가 표시됩니다.</p>
+      <form th:replace="~{panels :: userEvalForm(${v}, ${'/runs/' + v.run().id() + '#user-evaluation'})}"></form>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h3>실행 기록</h3>
+    <table class="compact"><tbody><tr th:each="e : ${events}"><td th:text="${@fmt.time(e.at())}"></td><td th:text="${e.type()}"></td><td class="small" th:text="${e.detail()}"></td></tr></tbody></table>
+  </section>
+</main>
+</body>
+</html>

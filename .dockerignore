@@ -1,0 +1,11 @@
+**/node_modules
+**/target
+**/dist
+**/coverage
+data
+lab
+.env
+.idea
+.git
+.hansam-cycle
+.hansam-worktrees

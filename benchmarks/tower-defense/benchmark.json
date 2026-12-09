@@ -1,0 +1,25 @@
+{
+  "id": "tower-defense",
+  "version": "1.0.0",
+  "title": "타워 디펜스",
+  "category": "게임 로직·도메인 설계·상태 관리",
+  "summary": "고정 맵과 경로 1개, 타워 2종, 적 2종, 3웨이브를 갖춘 브라우저 2D 타워 디펜스 게임",
+  "toolchain": "node",
+  "stack": ["TypeScript 7.0.2", "Vite 8.4.2", "HTML Canvas 2D", "Vitest 5.1.2 (+ @vitest/coverage-v8)", "Node.js 22 (검증·빌드)"],
+  "requirements": [
+    { "id": "TD-R1", "text": "고정 맵과 이동 경로 1개를 따라 적이 이동한다", "checks": ["td-movement"] },
+    { "id": "TD-R2", "text": "공격 특성이 다른 타워 2종(사거리·주기·피해)", "checks": ["td-arrow-damage", "td-cannon-damage"] },
+    { "id": "TD-R3", "text": "체력·속도가 다른 적 2종", "checks": ["td-enemy-types"] },
+    { "id": "TD-R4", "text": "설치 비용·처치 보상과 설치 규칙", "checks": ["td-placement", "td-reward"] },
+    { "id": "TD-R5", "text": "3개 웨이브 진행", "checks": ["td-waves"] },
+    { "id": "TD-R6", "text": "기지 체력과 승리·패배", "checks": ["td-defeat"] },
+    { "id": "TD-R7", "text": "시작·일시정지·재개·재시작", "checks": ["td-start", "td-pause", "td-restart"] },
+    { "id": "TD-R8", "text": "핵심 게임 로직 자동화 테스트", "checks": ["td-agent-tests"] },
+    { "id": "TD-R9", "text": "빌드한 게임 화면 제공", "checks": ["td-build-served"] }
+  ],
+  "unverifiedNotes": ["승리(WON) 판정과 실제 화면 조작감·밸런스는 자동 검증하지 않으며 사용자 체험 평가로 확인한다."],
+  "evaluationFocus": ["도메인 모델", "게임 루프", "전투 알고리즘", "로직과 표현 분리", "테스트 가능성", "조작감", "게임 밸런스"],
+  "userEvaluationHints": ["게임 밸런스", "조작감", "전투 및 진행 체감"],
+  "runtime": { "port": 8080 },
+  "validation": { "script": "validation/validate.mjs" }
+}

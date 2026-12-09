@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="${title} + ' · Metricfolio Lab'">Metricfolio Lab</title>
+  <link rel="stylesheet" th:href="@{/app.css}">
+  <script th:src="@{/app.js}" defer></script>
+</head>
+<body>
+<header th:fragment="nav(active)" class="topbar">
+  <a class="brand" th:href="@{/}">Metricfolio <span>Benchmark &amp; Evaluation Lab</span></a>
+  <nav>
+    <a th:href="@{/}" th:classappend="${active == 'dashboard'} ? 'on'">대시보드</a>
+    <a th:href="@{/benchmarks}" th:classappend="${active == 'benchmarks'} ? 'on'">벤치마크</a>
+    <a th:href="@{/experiments}" th:classappend="${active == 'experiments'} ? 'on'">실험</a>
+    <a th:href="@{/compare}" th:classappend="${active == 'compare'} ? 'on'">결과 비교</a>
+  </nav>
+</header>
+<div th:fragment="flash">
+  <p class="flash good" th:if="${message}" th:text="${message}"></p>
+  <p class="flash bad" th:if="${error}" th:text="${error}"></p>
+</div>
+<span th:fragment="chip(status)" class="chip" th:classappend="${@fmt.tone(status)}" th:text="${@fmt.label(status)}"></span>
+</body>
+</html>

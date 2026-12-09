@@ -1,0 +1,22 @@
+development:
+  base_branch: develop
+  branch_prefix: 'feature/'
+  protected_branches: [main, develop]
+
+specs:
+  requirements: specs/requirements.md
+  contracts:
+    analytics: specs/analytics-spec.md
+    api: specs/openapi.yaml
+    authentication: specs/auth-policy.md
+    erd: specs/schema.dbml
+    ui: specs/ui-spec.md
+
+jira:
+  site_url: https://marcel615.atlassian.net
+  project_key: MF
+
+confluence:
+  site_url: https://marcel615.atlassian.net/wiki
+  space_key: MF
+  project_records_parent_page_id: '14155777'
