@@ -102,13 +102,14 @@ public class LabStore {
     private static final RowMapper<Run> RUN = (rs, i) -> new Run(rs.getLong("id"), rs.getLong("experiment_id"), rs.getLong("group_id"),
             rs.getString("benchmark_id"), rs.getString("benchmark_version"), rs.getString("benchmark_hash"), rs.getInt("attempt"),
             rs.getString("status"), rs.getString("workspace_dir"), rs.getString("blind_id"), instant(rs, "created_at"),
-            instant(rs, "submitted_at"));
+            instant(rs, "submitted_at"), rs.getString("session_marker"), instant(rs, "session_cutoff"));
 
     public long createRun(long experimentId, long groupId, String benchmarkId, String version, String hash, int attempt, String status,
             String workspaceDir, String blindId) {
         return insert("insert into run (experiment_id, group_id, benchmark_id, benchmark_version, benchmark_hash, attempt, status,"
-                + " workspace_dir, blind_id, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", experimentId, groupId, benchmarkId, version,
-                hash, attempt, status, workspaceDir, blindId, ts(Instant.now()));
+                + " workspace_dir, blind_id, created_at, session_marker) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                experimentId, groupId, benchmarkId, version, hash, attempt, status, workspaceDir, blindId, ts(Instant.now()),
+                java.util.UUID.randomUUID().toString());
     }
 
     public int nextAttempt(long groupId, String benchmarkId) {
@@ -119,6 +120,15 @@ public class LabStore {
 
     public Optional<Run> run(long id) {
         return jdbc.sql("select * from run where id = ?").param(id).query(RUN).optional();
+    }
+
+    public Run lockRunForCollection(long id) {
+        return jdbc.sql("select * from run where id = ? for update").param(id).query(RUN).single();
+    }
+
+    public void fixSessionCutoff(long id, Instant cutoff) {
+        jdbc.sql("update run set session_cutoff = ? where id = ? and session_cutoff is null")
+                .param(ts(cutoff)).param(id).update();
     }
 
     public Optional<AgentSession> agentSession(long runId) {

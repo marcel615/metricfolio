@@ -24,7 +24,8 @@ public final class Records {
     }
 
     public record Run(long id, long experimentId, long groupId, String benchmarkId, String benchmarkVersion, String benchmarkHash,
-            int attempt, String status, String workspaceDir, String blindId, Instant createdAt, Instant submittedAt) {
+            int attempt, String status, String workspaceDir, String blindId, Instant createdAt, Instant submittedAt,
+            String sessionMarker, Instant sessionCutoff) {
     }
 
     public record RunEvent(long id, long runId, Instant at, String type, String detail) {

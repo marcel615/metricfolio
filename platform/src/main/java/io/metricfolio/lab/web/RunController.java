@@ -57,6 +57,14 @@ public class RunController {
         AgentSession agentSession = store.agentSession(id).orElse(null);
         model.addAttribute("v", view);
         model.addAttribute("agentSession", agentSession);
+        var run = view.run();
+        boolean automatic = run.sessionMarker() != null && (agentSession == null || agentSession.sessionId() == null);
+        model.addAttribute("automaticSession", automatic);
+        if (automatic) {
+            model.addAttribute("automaticPrompt", "[Metricfolio run " + run.sessionMarker() + "]\n"
+                    + "결과물 작업 공간 " + view.workspaceHostPath()
+                    + "의 TASK.md에 정의된 과제를 수행하고, 해당 작업 공간에 결과물을 저장하세요.");
+        }
         model.addAttribute("hasClaudeDelegationSettings",
                 Files.isRegularFile(Path.of(view.run().workspaceDir()).resolve(WorkspaceService.CLAUDE_SETTINGS)));
         model.addAttribute("events", store.events(id));

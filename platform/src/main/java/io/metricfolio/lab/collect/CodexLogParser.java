@@ -199,6 +199,49 @@ public class CodexLogParser {
         return f.has("window_minutes") ? tools.jackson.databind.node.MissingNode.getInstance() : f;
     }
 
+    static boolean hasFirstPromptMarker(Path file, String marker, Instant cutoff) {
+        try (var lines = Files.lines(file)) {
+            var iterator = lines.iterator();
+            while (iterator.hasNext()) {
+                JsonNode row;
+                try {
+                    row = Json.tree(iterator.next());
+                } catch (RuntimeException e) {
+                    continue;
+                }
+                if (!"event_msg".equals(row.path("type").asString(""))) {
+                    continue;
+                }
+                JsonNode payload = row.path("payload");
+                JsonNode item = payload.path("item");
+                String type = payload.path("type").asString("");
+                String message;
+                if ("item_completed".equals(type) && "UserMessage".equals(item.path("type").asString(""))) {
+                    var content = new StringBuilder();
+                    for (JsonNode part : item.path("content")) {
+                        content.append(part.path("text").asString(""));
+                    }
+                    message = content.toString();
+                } else if ("user_message".equals(type)) {
+                    message = payload.path("message").asString("");
+                } else {
+                    continue;
+                }
+                Instant at = parseInstant(row.path("timestamp").asString(null));
+                if (at == null || at.isAfter(cutoff)) {
+                    return false;
+                }
+                String prefix = "[Metricfolio run " + marker + "]";
+                // Copying from a Markdown-rendered view can preserve its hard-break backslash.
+                return message.equals(prefix) || message.startsWith(prefix + "\n") || message.startsWith(prefix + "\r\n")
+                        || message.startsWith(prefix + "\\\n") || message.startsWith(prefix + "\\\r\n");
+            }
+        } catch (IOException | UncheckedIOException e) {
+            return false;
+        }
+        return false;
+    }
+
     private void handleItem(JsonNode item, Instant at, ParsedLog log, boolean subagent) {
         String itemType = item.path("type").asString("");
         if ("UserMessage".equals(itemType) && at != null && !subagent) {
