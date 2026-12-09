@@ -162,6 +162,10 @@ public class LabStore {
         return jdbc.sql("select * from run where experiment_id = ? order by benchmark_id, group_id, attempt").param(experimentId).query(RUN).list();
     }
 
+    public List<String> otherWorkspaces(long runId) {
+        return jdbc.sql("select workspace_dir from run where id <> ?").param(runId).query(String.class).list();
+    }
+
     public List<Run> runsForBenchmark(String benchmarkId) {
         return jdbc.sql("select * from run where benchmark_id = ? order by created_at desc, id desc").param(benchmarkId).query(RUN).list();
     }

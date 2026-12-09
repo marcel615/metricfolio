@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -37,6 +38,7 @@ import tools.jackson.databind.JsonNode;
 public class CollectionService {
 
     private static final String SESSION_ALREADY_LINKED = "이 메인 세션은 이미 다른 실행에 연결되어 있습니다.";
+    private static final String OTHER_RUN_WORKSPACE = "다른 실행의 결과물 작업 공간에서 시작한 세션은 연결할 수 없습니다.";
     private static final String CODEX_USAGE = "Codex 세션 로그 token_count.rate_limits";
     private static final String CLAUDE_USAGE = "Claude Code statusLine 입력 rate_limits 스냅샷 (대화형 CLI 구독 세션)";
 
@@ -87,6 +89,9 @@ public class CollectionService {
         if (ExternalAgentLogs.hostPath(cwd).equals(ExternalAgentLogs.hostPath(workspace))) {
             throw new IllegalArgumentException("결과물 작업 공간에서 직접 실행할 때는 외부 실행 설정을 비워 두세요.");
         }
+        if (isOtherWorkspace(cwd, otherWorkspaces(run))) {
+            throw new IllegalArgumentException(OTHER_RUN_WORKSPACE);
+        }
         if (!sessionId.isEmpty() && !DelegatedSessions.validId(sessionId)) {
             throw new IllegalArgumentException("메인 세션 ID를 UUID 형식으로 입력하세요.");
         }
@@ -107,8 +112,12 @@ public class CollectionService {
 
     private RunDiscovery discover(Run run, Group group, AgentSession session, DelegatedSessions.Manifest manifest, boolean claim) {
         var externalLogs = new ExternalAgentLogs(properties);
+        List<String> otherWorkspaces = session != null || !manifest.links().isEmpty() ? otherWorkspaces(run) : List.of();
         Discovery main = session == null ? discoverDirect(run)
-                : checkOwnership(run, group.agent(), session, externalLogs.discover(run, group.agent(), session), claim);
+                : discoverLink(run, group.agent(), session, externalLogs, otherWorkspaces);
+        if (session != null) {
+            main = checkOwnership(run, group.agent(), session, main, claim);
+        }
         var warnings = new ArrayList<>(manifest.warnings());
         var delegated = new ArrayList<LinkedDiscovery>();
         var delegateFiles = new HashSet<Path>();
@@ -117,7 +126,7 @@ public class CollectionService {
             if (session != null && group.agent().equals(link.agent()) && link.session().sessionId().equals(session.sessionId())) {
                 logs = new Discovery(List.of(), List.of(), List.of("메인 세션을 독립 위임으로 다시 등록할 수 없습니다."));
             } else {
-                logs = externalLogs.discover(run, link.agent(), link.session());
+                logs = discoverLink(run, link.agent(), link.session(), externalLogs, otherWorkspaces);
                 delegateFiles.addAll(logs.codex());
                 logs.claude().forEach(source -> delegateFiles.add(source.file()));
                 logs = checkOwnership(run, link.agent(), link.session(), logs, claim);
@@ -134,6 +143,24 @@ public class CollectionService {
         boolean complete = warnings.isEmpty() && delegated.stream().allMatch(item -> item.logs().total() > 0);
         warnings.addAll(main.warnings());
         return new RunDiscovery(main, List.copyOf(delegated), List.copyOf(warnings), complete);
+    }
+
+    private static Discovery discoverLink(Run run, String agent, AgentSession session, ExternalAgentLogs externalLogs,
+            List<String> otherWorkspaces) {
+        if (isOtherWorkspace(session.cwd(), otherWorkspaces)) {
+            return new Discovery(List.of(), List.of(), List.of(OTHER_RUN_WORKSPACE));
+        }
+        return externalLogs.discover(run, agent, session);
+    }
+
+    private List<String> otherWorkspaces(Run run) {
+        return store.otherWorkspaces(run.id()).stream().map(Path::of).map(properties::toHostPath)
+                .map(ExternalAgentLogs::hostPath).toList();
+    }
+
+    private static boolean isOtherWorkspace(String cwd, List<String> otherWorkspaces) {
+        String normalized = ExternalAgentLogs.hostPath(cwd);
+        return otherWorkspaces.stream().anyMatch(path -> normalized.equals(path) || normalized.startsWith(path + "/"));
     }
 
     private Discovery checkOwnership(Run run, String agent, AgentSession session, Discovery logs, boolean claim) {
@@ -198,6 +225,7 @@ public class CollectionService {
     }
 
     /** 동시 제출(중복 클릭)로 같은 수집 폴더를 공유하지 않도록 직렬화한다. */
+    @Transactional
     public synchronized long collect(Run run, Group group) {
         Path workspace = Path.of(run.workspaceDir());
         if (!Files.isDirectory(workspace)) {

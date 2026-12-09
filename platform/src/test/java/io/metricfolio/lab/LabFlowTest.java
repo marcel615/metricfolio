@@ -338,6 +338,12 @@ class LabFlowTest {
         Files.writeString(measure.resolve("delegated-sessions.jsonl"), sameProvider + otherProvider + sameProvider);
         Files.writeString(measure.resolve("claude-usage.jsonl"), statusSample(claudeId, start, 10) + "\n"
                 + statusSample(unrelatedId, start.plusSeconds(2), 100) + "\n" + statusSample(claudeId, start.plusSeconds(5), 12));
+        Path otherManifest = Path.of(second.workspaceDir()).resolve(".metricfolio/delegated-sessions.jsonl");
+        Files.writeString(otherManifest, delegationLine("codex", cwd, mainId));
+        mvc.perform(get("/runs/" + second.id()).param("detect", "true")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("다른 실행의 결과물 작업 공간")));
+        mvc.perform(post("/runs/" + second.id() + "/submit")).andExpect(status().is3xxRedirection());
+        assertThat(latestMetrics(second).path("delegatedSessions").path(0).path("status").asString()).isEqualTo("NOT_COLLECTED");
         mvc.perform(get("/runs/" + main.id()).param("detect", "true")).andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("독립 위임 2건")));
         mvc.perform(post("/runs/" + main.id() + "/submit")).andExpect(status().is3xxRedirection());
@@ -355,8 +361,10 @@ class LabFlowTest {
         mvc.perform(get("/compare").param("benchmark", "tower-defense").param("left", "" + main.id()).param("right", "" + second.id()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("공급자별 토큰 사용량")));
-        Files.writeString(Path.of(second.workspaceDir()).resolve(".metricfolio/delegated-sessions.jsonl"), otherProvider);
-        mvc.perform(post("/runs/" + second.id() + "/submit")).andExpect(status().is3xxRedirection());
+        mvc.perform(post("/runs/" + second.id() + "/agent-session").param("cwd", cwd).param("sessionId", mainId))
+                .andExpect(status().isBadRequest());
+        Files.writeString(otherManifest, otherProvider);
+        mvc.perform(post("/runs/" + second.id() + "/collect")).andExpect(status().is3xxRedirection());
         assertThat(latestMetrics(second).path("delegatedSessions").path(0).path("status").asString()).isEqualTo("NOT_COLLECTED");
         assertThat(store.latestCollection(second.id()).orElseThrow().status()).isEqualTo("INCOMPLETE");
     }
