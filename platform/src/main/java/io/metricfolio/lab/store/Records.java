@@ -30,6 +30,9 @@ public final class Records {
     public record RunEvent(long id, long runId, Instant at, String type, String detail) {
     }
 
+    public record AgentSession(String cwd, String sessionId) {
+    }
+
     public record Collection(long id, long runId, Instant collectedAt, String status, String metricsJson, String sourcesJson,
             String snapshotDir) {
     }

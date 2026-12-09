@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -22,7 +23,7 @@ import tools.jackson.databind.JsonNode;
  * <ul>
  * <li>토큰: 세션별 마지막 token_count.info.total_token_usage 합계</li>
  * <li>사용률: token_count.rate_limits.primary(5시간)·secondary(주간) used_percent, resets_at</li>
- * <li>사용자 턴: task_started의 turn_trigger = composer, 종료는 같은 turn_id의 task_complete/turn_aborted</li>
+ * <li>사용자 턴: task_started의 turn_trigger = composer 또는 exec, 종료는 같은 turn_id의 task_complete/turn_aborted</li>
  * <li>사용자 메시지: item_completed(UserMessage), 구형 로그는 event_msg user_message</li>
  * <li>도구: response_item function_call·custom_tool_call·local_shell_call·web_search_call, 위임: spawn_agent</li>
  * <li>Skill: 도구 입력·명령에서 SKILL.md 경로 읽기를 감지(Codex 로그에 Skill 전용 이벤트가 없음)</li>
@@ -32,11 +33,13 @@ public class CodexLogParser {
 
     static final Pattern SKILL_PATH = Pattern.compile("([A-Za-z0-9_.:-]+)[\\\\/]+SKILL\\.md");
     private static final Set<String> DELEGATION_TOOLS = Set.of("spawn_agent");
+    private static final Set<String> TOOL_CALL_TYPES = Set.of("function_call", "custom_tool_call", "local_shell_call", "web_search_call");
 
     public ParsedLog parse(List<Path> files) {
         ParsedLog log = new ParsedLog("openai");
+        Set<String> seenCalls = new HashSet<>();
         for (Path file : files) {
-            parseFile(file, log);
+            parseFile(file, log, seenCalls);
         }
         log.rateSamples.sort((a, b) -> a.at().compareTo(b.at()));
         log.turns.sort((a, b) -> a.start().compareTo(b.start()));
@@ -46,14 +49,19 @@ public class CodexLogParser {
 
     /** 세션 파일의 첫 줄(session_meta)에서 cwd를 읽는다. */
     public static String sessionCwd(Path file) {
+        JsonNode header = sessionHeader(file);
+        return header == null ? null : header.path("payload").path("cwd").asString(null);
+    }
+
+    static JsonNode sessionHeader(Path file) {
         try (var lines = Files.lines(file)) {
-            return lines.findFirst().map(Json::tree).map(j -> j.path("payload").path("cwd").asString(null)).orElse(null);
+            return lines.findFirst().map(Json::tree).orElse(null);
         } catch (IOException | RuntimeException e) {
             return null;
         }
     }
 
-    private void parseFile(Path file, ParsedLog log) {
+    private void parseFile(Path file, ParsedLog log, Set<String> seenCalls) {
         List<String> lines;
         try {
             lines = Files.readAllLines(file);
@@ -70,6 +78,8 @@ public class CodexLogParser {
         // 하위 에이전트(자동 검토 guardian, spawn_agent) 세션은 부모와 cwd가 같다. 토큰·도구 사용은 포함하되
         // 그 안의 지시 메시지와 턴은 사용자 입력이 아니므로 개입·작업 시간에 넣지 않는다.
         boolean subagent = false;
+        boolean hasSessionHeader = false;
+        long historyStart = 0;
         int userMessagesBefore = log.userMessages.size();
         for (String line : lines) {
             if (line.isBlank()) {
@@ -82,20 +92,29 @@ public class CodexLogParser {
                 log.warnings.add("Codex 로그 줄 해석 실패: " + file.getFileName());
                 continue;
             }
+            String type = j.path("type").asString("");
+            JsonNode p = j.path("payload");
+            if ("session_meta".equals(type)) {
+                if (hasSessionHeader) {
+                    continue;
+                }
+                hasSessionHeader = true;
+                sessionId = p.path("id").asString(p.path("session_id").asString(null));
+                subagent = isSubagent(p);
+                if (subagent) {
+                    historyStart = p.path("subagent_history_start_ordinal").asLong(0);
+                }
+            } else if (j.path("ordinal").asLong(Long.MAX_VALUE) < historyStart) {
+                // Codex can copy the parent's transcript into a child's rollout.
+                continue;
+            }
             Instant at = parseInstant(j.path("timestamp").asString(null));
             if (at != null) {
                 first = first == null ? at : first;
                 last = at;
             }
-            String type = j.path("type").asString("");
-            JsonNode p = j.path("payload");
             String ptype = p.path("type").asString("");
-            if ("session_meta".equals(type)) {
-                sessionId = p.path("id").asString(p.path("session_id").asString(null));
-                JsonNode sub = p.path("source").path("subagent");
-                subagent = (!sub.isMissingNode() && !sub.isNull()) || "subagent".equals(p.path("thread_source").asString(""))
-                        || "guardian_review".equals(p.path("thread_source").asString(""));
-            } else if ("event_msg".equals(type)) {
+            if ("event_msg".equals(type)) {
                 switch (ptype) {
                     case "token_count" -> {
                         JsonNode total = p.path("info").path("total_token_usage");
@@ -113,7 +132,7 @@ public class CodexLogParser {
                     case "task_started" -> {
                         JsonNode attribution = p.path("turn_attribution");
                         String trigger = attribution.path("turn_trigger").asString(null);
-                        if (!subagent && (trigger == null || "composer".equals(trigger))) {
+                        if (!subagent && (trigger == null || "composer".equals(trigger) || "exec".equals(trigger))) {
                             openTurns.put(p.path("turn_id").asString(attribution.path("turn_id").asString("?")), at);
                         }
                     }
@@ -133,8 +152,12 @@ public class CodexLogParser {
                     default -> {
                     }
                 }
-            } else if ("response_item".equals(type)) {
-                handleResponseItem(p, ptype, log);
+            } else if ("response_item".equals(type) && TOOL_CALL_TYPES.contains(ptype)) {
+                // Forked subagent context can repeat the parent's original tool calls.
+                String call = p.path("call_id").asString(p.path("id").asString(""));
+                if (call.isBlank() || seenCalls.add(call)) {
+                    handleResponseItem(p, ptype, log);
+                }
             }
         }
         for (Instant start : openTurns.values()) {
@@ -156,6 +179,13 @@ public class CodexLogParser {
             log.reasoningTokens += lastTotal.path("reasoning_output_tokens").asLong(0);
         }
         log.sessions.add(new ParsedLog.Session(file.getFileName().toString(), sessionId, subagent ? "subagent" : "session", first, last));
+    }
+
+    static boolean isSubagent(JsonNode meta) {
+        String source = meta.path("thread_source").asString("");
+        return meta.path("source").path("subagent").isObject()
+                || meta.path("source").path("subagent").isString()
+                || "subagent".equals(source) || "guardian_review".equals(source);
     }
 
     /** window_minutes로 5시간·주간 창을 고르고, 값이 없으면 기존 위치(primary/secondary)를 쓴다. */

@@ -49,6 +49,8 @@
         </section>
         <section th:replace="~{panels :: conditions(${v})}"></section>
         <section th:replace="~{panels :: efficiency(${v})}"></section>
+        <section th:if="${v.metrics() != null and v.metrics()['delegatedSessions'] != null}"
+                 th:insert="~{panels :: delegated(${v.metrics()})}"></section>
         <section th:replace="~{panels :: validation(${v})}"></section>
         <section th:replace="~{panels :: review(${v}, ${criteria})}"></section>
         <section th:replace="~{panels :: userEval(${v})}"></section>

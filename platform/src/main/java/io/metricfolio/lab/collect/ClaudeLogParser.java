@@ -33,8 +33,9 @@ public class ClaudeLogParser {
     public ParsedLog parse(List<Source> files) {
         ParsedLog log = new ParsedLog("anthropic");
         Set<String> seenMessages = new HashSet<>();
+        Set<String> seenCalls = new HashSet<>();
         for (Source source : files) {
-            parseFile(source, log, seenMessages);
+            parseFile(source, log, seenMessages, seenCalls);
         }
         log.turns.sort((a, b) -> a.start().compareTo(b.start()));
         log.userMessages.sort(Instant::compareTo);
@@ -61,7 +62,7 @@ public class ClaudeLogParser {
         return cwd.replaceAll("[^A-Za-z0-9]", "-");
     }
 
-    private void parseFile(Source source, ParsedLog log, Set<String> seenMessages) {
+    private void parseFile(Source source, ParsedLog log, Set<String> seenMessages, Set<String> seenCalls) {
         List<String> lines;
         try {
             lines = Files.readAllLines(source.file());
@@ -121,6 +122,10 @@ public class ClaudeLogParser {
                 }
                 for (JsonNode c : message.path("content")) {
                     if ("tool_use".equals(c.path("type").asString(""))) {
+                        String call = c.path("id").asString("");
+                        if (!call.isBlank() && !seenCalls.add(call)) {
+                            continue;
+                        }
                         String name = c.path("name").asString("tool");
                         log.tool(name);
                         if ("Skill".equals(name)) {

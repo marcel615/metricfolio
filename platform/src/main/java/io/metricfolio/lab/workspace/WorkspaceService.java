@@ -6,6 +6,7 @@ import io.metricfolio.lab.store.Records.Group;
 import io.metricfolio.lab.support.Files2;
 import io.metricfolio.lab.support.Json;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -21,6 +22,7 @@ public class WorkspaceService {
 
     public static final String MEASURE_DIR = ".metricfolio";
     public static final String CLAUDE_USAGE_FILE = "claude-usage.jsonl";
+    public static final Path CLAUDE_SETTINGS = Path.of(MEASURE_DIR, "claude-settings.json");
 
     private final LabProperties properties;
 
@@ -34,6 +36,18 @@ public class WorkspaceService {
 
     public Path workspaceDir(long experimentId, String benchmarkId, long groupId, int attempt) {
         return workspacesRoot().resolve("exp" + experimentId).resolve(benchmarkId).resolve("g" + groupId + "-run" + attempt);
+    }
+
+    public void prepareDelegationSettings(Path workspace) {
+        if (!Files.isDirectory(workspace, LinkOption.NOFOLLOW_LINKS)
+                || !Files.isDirectory(workspace.resolve(MEASURE_DIR), LinkOption.NOFOLLOW_LINKS)
+                || Files.isSymbolicLink(workspace.resolve(MEASURE_DIR).resolve("statusline.mjs"))
+                || Files.isSymbolicLink(workspace.resolve(CLAUDE_SETTINGS))) {
+            throw new IllegalStateException("준비된 결과물 작업 공간이 필요합니다.");
+        }
+        if (!Files.exists(workspace.resolve(CLAUDE_SETTINGS), LinkOption.NOFOLLOW_LINKS)) {
+            installClaudeStatusLine(workspace, false);
+        }
     }
 
     /** 새 작업 공간을 만든다. 이미 존재하면 실패한다(이전 실행을 덮어쓰지 않음). */
@@ -52,11 +66,20 @@ public class WorkspaceService {
         meta.put("preparedAt", Instant.now().toString());
         Files2.writeString(dir.resolve(MEASURE_DIR).resolve("run.json"), Json.pretty(meta));
         Files2.writeString(dir.resolve(MEASURE_DIR).resolve("README.md"),
-                "이 디렉터리는 Metricfolio 측정용입니다. 과제 수행 중 수정하지 마세요.\n");
+                """
+                이 디렉터리는 Metricfolio 측정용입니다.
 
-        if ("claude-code".equals(group.agent())) {
-            installClaudeStatusLine(dir);
-        }
+                메인 에이전트가 별도 Codex 또는 Claude Code CLI 세션을 시작했다면
+                이 디렉터리의 delegated-sessions.jsonl에 세션별 JSON 한 줄을 추가합니다.
+                agent는 codex 또는 claude-code, cwd는 CLI의 절대 실행 경로,
+                sessionId는 CLI가 발급하거나 Claude Code에 지정한 실제 메인 세션 UUID입니다.
+                Codex exec --json의 thread.started.thread_id 또는 Claude Code --session-id를 사용하세요.
+                Claude Code 구독 사용률을 받으려면 대화형 CLI의 --settings에
+                이 작업 공간의 .metricfolio/claude-settings.json을 지정하세요.
+                다른 측정 파일은 과제 수행 중 수정하지 마세요.
+                """);
+
+        installClaudeStatusLine(dir, "claude-code".equals(group.agent()));
         return dir;
     }
 
@@ -64,7 +87,7 @@ public class WorkspaceService {
      * Claude Code는 대화 기록에 구독 사용률을 남기지 않으므로 statusLine 입력의 rate_limits를 작업 공간에 기록한다.
      * 대화형 CLI 세션에서만 실행되며, 기록이 없으면 사용률은 미수집으로 표시된다.
      */
-    private void installClaudeStatusLine(Path dir) {
+    private void installClaudeStatusLine(Path dir, boolean directClaude) {
         Path script = dir.resolve(MEASURE_DIR).resolve("statusline.mjs");
         Files2.writeString(script, STATUSLINE_SCRIPT);
         String hostScript = properties.toHostPath(script);
@@ -72,7 +95,11 @@ public class WorkspaceService {
         statusLine.put("type", "command");
         statusLine.put("command", "node \"" + hostScript + "\"");
         statusLine.put("padding", 0);
-        Files2.writeString(dir.resolve(".claude").resolve("settings.json"), Json.pretty(Map.of("statusLine", statusLine)));
+        String settings = Json.pretty(Map.of("statusLine", statusLine));
+        Files2.writeString(dir.resolve(CLAUDE_SETTINGS), settings);
+        if (directClaude) {
+            Files2.writeString(dir.resolve(".claude").resolve("settings.json"), settings);
+        }
     }
 
     static final String STATUSLINE_SCRIPT = """
