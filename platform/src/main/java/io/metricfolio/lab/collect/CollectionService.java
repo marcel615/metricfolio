@@ -67,6 +67,9 @@ public class CollectionService {
         }
     }
 
+    private record Resolved(AgentSession session, RunDiscovery discovery, Instant cutoff) {
+    }
+
     private record LogCopies(List<Path> codex, List<ClaudeLogParser.Source> claude) {
     }
 
@@ -107,14 +110,38 @@ public class CollectionService {
     }
 
     public RunDiscovery discover(Run run, Group group, AgentSession session) {
-        return discover(run, group, session, DelegatedSessions.read(Path.of(run.workspaceDir())), false);
+        return resolve(run, group, session, Path.of(run.workspaceDir()), false).discovery();
     }
 
-    private RunDiscovery discover(Run run, Group group, AgentSession session, DelegatedSessions.Manifest manifest, boolean claim) {
+    private Resolved resolve(Run run, Group group, AgentSession configured, Path manifestRoot, boolean claim) {
         var externalLogs = new ExternalAgentLogs(properties);
+        if (run.sessionMarker() == null || (configured != null && configured.sessionId() != null)) {
+            var manifest = DelegatedSessions.read(manifestRoot);
+            if (Files.notExists(manifestRoot.resolve(DelegatedSessions.MANIFEST), LinkOption.NOFOLLOW_LINKS)
+                    && Files.exists(Path.of(run.workspaceDir()).resolve(DelegatedSessions.MANIFEST), LinkOption.NOFOLLOW_LINKS)) {
+                manifest = new DelegatedSessions.Manifest(List.of(), List.of("독립 위임 세션 목록을 수집본에 보존할 수 없습니다."));
+            }
+            return new Resolved(configured, discover(run, group, configured, manifest, claim, null, externalLogs), null);
+        }
+        Instant cutoff = run.sessionCutoff() == null ? Instant.now() : run.sessionCutoff();
+        var matched = AutomaticSessions.find(properties.homePath().resolve(".session-events"), run, group.agent(), configured,
+                cutoff, externalLogs);
+        if (matched.main() == null) {
+            return new Resolved(null, new RunDiscovery(new Discovery(List.of(), List.of(), List.of()), List.of(),
+                    matched.manifest().warnings(), false), cutoff);
+        }
+        var found = discover(run, group, matched.main(), matched.manifest(), claim, cutoff, externalLogs);
+        if (claim && found.main().total() > 0 && run.sessionCutoff() == null) {
+            store.fixSessionCutoff(run.id(), cutoff);
+        }
+        return new Resolved(matched.main(), found, cutoff);
+    }
+
+    private RunDiscovery discover(Run run, Group group, AgentSession session, DelegatedSessions.Manifest manifest, boolean claim,
+            Instant cutoff, ExternalAgentLogs externalLogs) {
         List<String> otherWorkspaces = session != null || !manifest.links().isEmpty() ? otherWorkspaces(run) : List.of();
         Discovery main = session == null ? discoverDirect(run)
-                : discoverLink(run, group.agent(), session, externalLogs, otherWorkspaces);
+                : discoverLink(run, group.agent(), session, externalLogs, otherWorkspaces, cutoff);
         if (session != null) {
             main = checkOwnership(run, group.agent(), session, main, claim);
         }
@@ -126,7 +153,7 @@ public class CollectionService {
             if (session != null && group.agent().equals(link.agent()) && link.session().sessionId().equals(session.sessionId())) {
                 logs = new Discovery(List.of(), List.of(), List.of("메인 세션을 독립 위임으로 다시 등록할 수 없습니다."));
             } else {
-                logs = discoverLink(run, link.agent(), link.session(), externalLogs, otherWorkspaces);
+                logs = discoverLink(run, link.agent(), link.session(), externalLogs, otherWorkspaces, cutoff);
                 delegateFiles.addAll(logs.codex());
                 logs.claude().forEach(source -> delegateFiles.add(source.file()));
                 logs = checkOwnership(run, link.agent(), link.session(), logs, claim);
@@ -140,17 +167,17 @@ public class CollectionService {
             main = new Discovery(main.codex().stream().filter(p -> !delegateFiles.contains(p)).toList(),
                     main.claude().stream().filter(s -> !delegateFiles.contains(s.file())).toList(), main.warnings());
         }
-        boolean complete = warnings.isEmpty() && delegated.stream().allMatch(item -> item.logs().total() > 0);
+        boolean complete = main.warnings().isEmpty() && warnings.isEmpty() && delegated.stream().allMatch(item -> item.logs().total() > 0);
         warnings.addAll(main.warnings());
         return new RunDiscovery(main, List.copyOf(delegated), List.copyOf(warnings), complete);
     }
 
     private static Discovery discoverLink(Run run, String agent, AgentSession session, ExternalAgentLogs externalLogs,
-            List<String> otherWorkspaces) {
+            List<String> otherWorkspaces, Instant cutoff) {
         if (isOtherWorkspace(session.cwd(), otherWorkspaces)) {
             return new Discovery(List.of(), List.of(), List.of(OTHER_RUN_WORKSPACE));
         }
-        return externalLogs.discover(run, agent, session);
+        return externalLogs.discover(run, agent, session, cutoff);
     }
 
     private List<String> otherWorkspaces(Run run) {
@@ -227,6 +254,7 @@ public class CollectionService {
     /** 동시 제출(중복 클릭)로 같은 수집 폴더를 공유하지 않도록 직렬화한다. */
     @Transactional
     public synchronized long collect(Run run, Group group) {
+        run = store.lockRunForCollection(run.id());
         Path workspace = Path.of(run.workspaceDir());
         if (!Files.isDirectory(workspace)) {
             throw new IllegalStateException("작업 공간이 없습니다: " + workspace);
@@ -237,40 +265,40 @@ public class CollectionService {
             // 이전 수집이 중간에 실패해 남긴 폴더는 재사용하지 않는다(삭제된 파일이 스냅샷에 남는 것을 방지).
             base = runDir(run.id()).resolve("collection-" + (++seq));
         }
-        AgentSession session = store.agentSession(run.id()).orElse(null);
         Path statusLine = Path.of(WorkspaceService.MEASURE_DIR, WorkspaceService.CLAUDE_USAGE_FILE);
         Path source = base.resolve("source");
         Files2.copyTree(workspace, source, relative -> Files2.notBuildOutput(relative) && !relative.equals(statusLine));
 
-        var manifest = DelegatedSessions.read(source);
-        if (Files.notExists(source.resolve(DelegatedSessions.MANIFEST), LinkOption.NOFOLLOW_LINKS)
-                && Files.exists(workspace.resolve(DelegatedSessions.MANIFEST), LinkOption.NOFOLLOW_LINKS)) {
-            manifest = new DelegatedSessions.Manifest(List.of(), List.of("독립 위임 세션 목록을 수집본에 보존할 수 없습니다."));
-        }
-        RunDiscovery discovery = discover(run, group, session, manifest, true);
+        Resolved resolved = resolve(run, group, store.agentSession(run.id()).orElse(null), source, true);
+        AgentSession session = resolved.session();
+        Instant cutoff = resolved.cutoff();
+        RunDiscovery discovery = resolved.discovery();
         Discovery found = discovery.main();
         List<Map<String, Object>> sources = new ArrayList<>();
-        LogCopies copies = copyLogs(found, base.resolve("logs"), sources);
+        LogCopies copies = copyLogs(found, base.resolve("logs"), sources, cutoff);
         ParsedLog parsed = parse(group.agent(), copies);
         boolean codexAgent = "codex".equals(group.agent());
         if (codexAgent ? !copies.claude().isEmpty() : !copies.codex().isEmpty()) {
             parsed.warnings.add("연결되지 않은 다른 에이전트 기록이 같은 작업 공간에서 발견돼 측정에서 제외했습니다.");
         }
         Path usageFile = workspace.resolve(statusLine);
-        List<RateSample> samples = statusSamples(usageFile, base.resolve("logs"), sources, parsed, session);
+        List<RateSample> samples = statusSamples(usageFile, base.resolve("logs"), sources, parsed, session, cutoff);
         parsed.warnings.addAll(discovery.warnings());
         int logCount = codexAgent ? copies.codex().size() : copies.claude().size();
-        if (logCount == 0 && session == null) {
+        if (logCount == 0 && session == null && cutoff == null) {
             parsed.warnings.add("작업 공간 경로와 일치하는 " + group.agentName() + " 로그를 찾지 못함");
         }
         Map<String, Object> metrics = metrics(parsed, samples);
         if (!discovery.delegated().isEmpty()) {
-            addDelegatedMetrics(discovery.delegated(), base.resolve("logs/delegated"), usageFile, sources, parsed, metrics);
+            addDelegatedMetrics(discovery.delegated(), base.resolve("logs/delegated"), usageFile, sources, parsed, metrics, cutoff);
         }
         metrics.put("workspaceHostPath", properties.toHostPath(workspace));
         if (session != null) {
             metrics.put("agentCwd", session.cwd());
             metrics.put("linkedAgentSessionId", session.sessionId());
+        }
+        if (cutoff != null) {
+            metrics.put("measurementCutoff", cutoff.toString());
         }
         metrics.put("collectedAt", Instant.now().toString());
         String status = logCount > 0 && discovery.complete() ? "COLLECTED" : "INCOMPLETE";
@@ -281,20 +309,20 @@ public class CollectionService {
     }
 
     private void addDelegatedMetrics(List<LinkedDiscovery> delegated, Path logDir, Path usageFile, List<Map<String, Object>> sources,
-            ParsedLog main, Map<String, Object> metrics) {
+            ParsedLog main, Map<String, Object> metrics, Instant cutoff) {
         Map<String, ParsedLog> providerTotals = new LinkedHashMap<>();
         accumulateTokens(providerTotals, main);
         List<Map<String, Object>> reports = new ArrayList<>();
         for (LinkedDiscovery item : delegated) {
             var link = item.link();
             Path dir = logDir.resolve(link.agent()).resolve(link.session().sessionId());
-            LogCopies logs = copyLogs(item.logs(), dir, sources);
+            LogCopies logs = copyLogs(item.logs(), dir, sources, cutoff);
             ParsedLog parsed = parse(link.agent(), logs);
             parsed.warnings.addAll(item.logs().warnings());
             accumulateTokens(providerTotals, parsed);
             reports.add(Map.of("agent", link.agent(), "sessionId", link.session().sessionId(), "cwd", link.session().cwd(),
                     "status", item.logs().total() > 0 ? "COLLECTED" : "NOT_COLLECTED",
-                    "metrics", metrics(parsed, statusSamples(usageFile, dir, sources, parsed, link.session()))));
+                    "metrics", metrics(parsed, statusSamples(usageFile, dir, sources, parsed, link.session(), cutoff))));
         }
         Map<String, Object> tokens = new LinkedHashMap<>();
         providerTotals.forEach((provider, total) -> tokens.put(provider, MetricsBuilder.tokens(total)));
@@ -312,15 +340,15 @@ public class CollectionService {
         total.reasoningTokens += log.reasoningTokens;
     }
 
-    private LogCopies copyLogs(Discovery found, Path dest, List<Map<String, Object>> sources) {
+    private LogCopies copyLogs(Discovery found, Path dest, List<Map<String, Object>> sources, Instant cutoff) {
         List<Path> codexCopies = new ArrayList<>();
         for (Path file : found.codex()) {
-            codexCopies.add(copyLog(file, dest.resolve("codex"), sources, "codex", "session"));
+            codexCopies.add(copyLog(file, dest.resolve("codex"), sources, "codex", "session", cutoff));
         }
         List<ClaudeLogParser.Source> claudeCopies = new ArrayList<>();
         for (ClaudeLogParser.Source source : found.claude()) {
             Path dir = dest.resolve(source.subagent() ? "claude/subagents" : "claude");
-            Path copy = copyLog(source.file(), dir, sources, "claude-code", source.subagent() ? "subagent" : "session");
+            Path copy = copyLog(source.file(), dir, sources, "claude-code", source.subagent() ? "subagent" : "session", cutoff);
             claudeCopies.add(new ClaudeLogParser.Source(copy, source.subagent()));
         }
         return new LogCopies(codexCopies, claudeCopies);
@@ -330,14 +358,14 @@ public class CollectionService {
         return "codex".equals(agent) ? new CodexLogParser().parse(copies.codex()) : new ClaudeLogParser().parse(copies.claude());
     }
 
-    private List<RateSample> statusSamples(Path file, Path dest, List<Map<String, Object>> sources, ParsedLog log, AgentSession session) {
+    private List<RateSample> statusSamples(Path file, Path dest, List<Map<String, Object>> sources, ParsedLog log, AgentSession session, Instant cutoff) {
         if (!"anthropic".equals(log.provider) || log.sessions.isEmpty() || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
             return List.of();
         }
         Set<String> mainIds = session != null ? Set.of(session.sessionId()) : log.sessions.stream()
                 .filter(s -> "session".equals(s.kind())).map(ParsedLog.Session::sessionId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
-        Path copy = copyStatusLine(file, dest.resolve("claude-statusline"), sources, mainIds, session == null);
+        Path copy = copyStatusLine(file, dest.resolve("claude-statusline"), sources, mainIds, session == null, cutoff);
         return copy == null ? List.of() : readStatusLine(copy);
     }
 
@@ -355,14 +383,18 @@ public class CollectionService {
         return metrics;
     }
 
-    private Path copyLog(Path file, Path destDir, List<Map<String, Object>> sources, String provider, String kind) {
+    private Path copyLog(Path file, Path destDir, List<Map<String, Object>> sources, String provider, String kind, Instant cutoff) {
         try {
             Files.createDirectories(destDir);
             Path dest = destDir.resolve(file.getFileName());
             if (Files.exists(dest)) {
                 dest = Files.createTempDirectory(destDir, "session-").resolve(file.getFileName());
             }
-            Files.copy(file, dest);
+            if (cutoff == null) {
+                Files.copy(file, dest);
+            } else {
+                SessionLogSnapshot.copy(file, dest, cutoff);
+            }
             recordSource(file, dest, sources, provider, kind);
             return dest;
         } catch (IOException e) {
@@ -371,9 +403,9 @@ public class CollectionService {
     }
 
     private Path copyStatusLine(Path file, Path destDir, List<Map<String, Object>> sources, Set<String> sessionIds,
-            boolean allowLegacySamples) {
+            boolean allowLegacySamples, Instant cutoff) {
         try (var lines = Files.lines(file)) {
-            List<String> selected = lines.filter(line -> belongsToStatusLineSession(line, sessionIds, allowLegacySamples)).toList();
+            List<String> selected = lines.filter(line -> belongsToStatusLineSession(line, sessionIds, allowLegacySamples, cutoff)).toList();
             if (selected.isEmpty()) {
                 return null;
             }
@@ -386,9 +418,15 @@ public class CollectionService {
         }
     }
 
-    private static boolean belongsToStatusLineSession(String line, Set<String> sessionIds, boolean allowLegacySamples) {
+    private static boolean belongsToStatusLineSession(String line, Set<String> sessionIds, boolean allowLegacySamples,
+            Instant cutoff) {
         try {
-            String id = Json.tree(line).path("sessionId").asString(null);
+            var row = Json.tree(line);
+            Instant at = CodexLogParser.parseInstant(row.path("ts").asString(null));
+            if (cutoff != null && (at == null || at.isAfter(cutoff))) {
+                return false;
+            }
+            String id = row.path("sessionId").asString(null);
             return id == null ? allowLegacySamples : sessionIds.contains(id);
         } catch (RuntimeException e) {
             return false;

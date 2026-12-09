@@ -69,14 +69,7 @@ public class WorkspaceService {
                 """
                 이 디렉터리는 Metricfolio 측정용입니다.
 
-                메인 에이전트가 별도 Codex 또는 Claude Code CLI 세션을 시작했다면
-                이 디렉터리의 delegated-sessions.jsonl에 세션별 JSON 한 줄을 추가합니다.
-                agent는 codex 또는 claude-code, cwd는 CLI의 절대 실행 경로,
-                sessionId는 CLI가 발급하거나 Claude Code에 지정한 실제 메인 세션 UUID입니다.
-                Codex exec --json의 thread.started.thread_id 또는 Claude Code --session-id를 사용하세요.
-                Claude Code 구독 사용률을 받으려면 대화형 CLI의 --settings에
-                이 작업 공간의 .metricfolio/claude-settings.json을 지정하세요.
-                다른 측정 파일은 과제 수행 중 수정하지 마세요.
+                과제 수행 중 이 디렉터리의 측정 파일을 수정하지 마세요.
                 """);
 
         installClaudeStatusLine(dir, "claude-code".equals(group.agent()));

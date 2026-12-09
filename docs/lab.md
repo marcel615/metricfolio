@@ -38,6 +38,28 @@
 | 재작업 | 첫 턴이 끝난(완료 또는 사용자 중단) 뒤 새로 시작한 사용자 요청 턴 수. 진행 중에 보낸 지시는 새 턴이 아니므로 재작업이 아니다. 백그라운드 알림으로 이어진 작업도 재작업이 아니다. 턴 경계를 알 수 없으면 미수집이다. |
 | 과정 분석 | Skill 사용(Claude: `Skill` 도구, Codex: `SKILL.md` 읽기 감지)과 순서, 도구별 호출 수, 하위 에이전트 위임(Claude: `Agent`/`Task`, Codex: `spawn_agent`). 품질 점수로 환산하지 않는다. |
 
+### Windows 자동 세션 수집
+
+저장소의 `scripts/windows` 디렉터리를 유지하고, PowerShell 7에서 한 번 실행합니다. `-MetricfolioHome`은 `.env`의 `METRICFOLIO_HOME`과 같은 기존 폴더입니다.
+
+```powershell
+pwsh -File scripts/windows/install-session-hooks.ps1 -MetricfolioHome 'C:\metricfolio-data'
+```
+
+설치 명령은 Codex `hooks.json`과 Claude Code `settings.json`에 수집 훅을 추가합니다. 에이전트 앱을 다시 시작하고 Codex의 `/hooks`에서 Metricfolio 훅을 확인하고 신뢰합니다. 사용자 설정 경로를 바꿔 쓰는 경우 설치 명령의 `-CodexHome`, `-ClaudeConfigDir`을 사용합니다. [Codex 훅](https://developers.openai.com/codex/hooks)과 [Claude Code 훅](https://code.claude.com/docs/en/hooks) 문서에서 설정 위치를 확인할 수 있습니다.
+
+1. 실험의 결과물 작업 공간 또는 원하는 외부 디렉터리에서 지정된 에이전트의 새 로컬 세션을 엽니다.
+2. 화면의 프롬프트 전체를 첫 요청으로 보내고 과제를 수행합니다.
+3. 과제와 위임이 끝나면 Metricfolio의 **수행 완료 · 결과 수집**을 누릅니다.
+
+새 실행은 첫 요청의 실행 표식과 세션 시작 기록을 대조합니다. 공급자 로그의 세션 ID, cwd, 시작 시각을 검증한 뒤 네이티브 하위 로그를 찾습니다. 독립 CLI는 Windows 부모 프로세스와 생성 시각으로 연결합니다. 여러 Codex 세션이 프로세스를 공유하면 자식 CLI가 상속한 Codex 스레드 ID도 대조합니다. 부모를 특정할 수 없는 경우 해당 세션을 제외합니다. 프로세스 관계가 유지되지 않는 별도 서비스나 원격 실행에서는 독립 위임을 관측할 수 없습니다.
+
+첫 메인 로그를 확인한 수집 시각을 저장합니다. 이후 수집에서도 그 시각 이후 로그를 제외하며 원래 파일은 수정하지 않습니다. 훅은 프롬프트의 표식, 세션 ID, cwd, 시각과 프로세스 식별 정보만 `METRICFOLIO_HOME/.session-events`에 기록합니다. 재수집에 필요한 이 폴더를 유지하세요. Claude Code의 구독 사용률은 기존 statusLine으로 표본이 기록된 경우에 표시합니다.
+
+### 기존 실행 및 수동 연결
+
+마이그레이션 전에 만든 실행과 메인 세션 ID를 직접 설정한 실행은 기존 방식으로 수집합니다.
+
 작업 공간에서 직접 실행하면 Codex는 `session_meta.cwd`, Claude Code는 프로젝트 폴더 이름과 기록된 `cwd`로 기존과 같이 로그를 찾는다. 두 에이전트 모두 실행 준비 이후에 수정된 세션만 사용한다.
 
 별도 디렉터리에서 실행하려면 실행 화면에 해당 디렉터리의 절대 경로를 저장한다. 그 디렉터리에서 새 세션을 시작하고 화면의 프롬프트에 지정된 작업 공간에 결과물을 저장한다. Claude Code의 구독 사용률이 필요하면 대화형 CLI를 사용하고 `--settings`에 화면에서 안내하는 작업 공간의 설정 파일을 지정한다.

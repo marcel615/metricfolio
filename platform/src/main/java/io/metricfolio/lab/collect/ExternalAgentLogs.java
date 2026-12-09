@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 
-/** Resolves only the explicitly linked main session and its native descendants. */
+/** Resolves a validated session identity and its native descendants. */
 final class ExternalAgentLogs {
 
     private record CodexSession(Path file, String id, String cwd, Instant startedAt, boolean child, String parentId) {
@@ -41,26 +41,23 @@ final class ExternalAgentLogs {
         this.properties = properties;
     }
 
-    Discovery discover(Run run, String agent, AgentSession link) {
+    Discovery discover(Run run, String agent, AgentSession link, Instant cutoff) {
         if (link.sessionId() == null) {
             return missing("외부 실행의 메인 세션 ID를 저장하세요.");
         }
         return switch (agent) {
-            case "codex" -> codex(run, link);
-            case "claude-code" -> claude(run, link);
+            case "codex" -> codex(run, link, cutoff);
+            case "claude-code" -> claude(run, link, cutoff);
             default -> missing("외부 로그 수집을 지원하지 않는 에이전트입니다.");
         };
     }
 
-    private Discovery codex(Run run, AgentSession link) {
+    private Discovery codex(Run run, AgentSession link, Instant cutoff) {
         Path root = directory(properties.codexSessionsDir());
         if (root == null) {
             return missing("Codex 세션 로그 디렉터리를 읽을 수 없습니다.");
         }
-        if (codexIndex == null) {
-            codexIndex = indexCodex(root);
-        }
-        List<CodexSession> roots = codexIndex.byId().getOrDefault(link.sessionId(), List.of());
+        List<CodexSession> roots = codexSessions(root, link.sessionId());
         if (roots.size() != 1) {
             return unmatched(roots.size());
         }
@@ -68,7 +65,7 @@ final class ExternalAgentLogs {
         if (main.child()) {
             return missing("저장한 ID가 Codex 하위 세션의 ID입니다. 메인 세션 ID를 저장하세요.");
         }
-        if (!matches(run, link, main.cwd(), main.startedAt())) {
+        if (!matches(run, link, main.cwd(), main.startedAt()) || afterCutoff(main.startedAt(), cutoff)) {
             return mismatched();
         }
         List<Path> files = new ArrayList<>();
@@ -78,7 +75,7 @@ final class ExternalAgentLogs {
         pending.add(main);
         while (!pending.isEmpty()) {
             CodexSession session = pending.removeFirst();
-            if (!seen.add(session.id())) {
+            if (!seen.add(session.id()) || afterCutoff(session.startedAt(), cutoff)) {
                 continue;
             }
             if (codexIndex.byId().get(session.id()).size() != 1) {
@@ -89,6 +86,27 @@ final class ExternalAgentLogs {
             pending.addAll(codexIndex.byParent().getOrDefault(session.id(), List.of()));
         }
         return new Discovery(List.copyOf(files), List.of(), List.copyOf(warnings));
+    }
+
+    private List<CodexSession> codexSessions(Path root, String sessionId) {
+        if (codexIndex == null) {
+            codexIndex = indexCodex(root);
+        }
+        return codexIndex.byId().getOrDefault(sessionId, List.of());
+    }
+
+    boolean hasCodexFirstPromptMarker(Run run, AgentSession link, Instant cutoff) {
+        Path root = directory(properties.codexSessionsDir());
+        if (root == null) {
+            return false;
+        }
+        List<CodexSession> sessions = codexSessions(root, link.sessionId());
+        if (sessions.size() != 1) {
+            return false;
+        }
+        CodexSession session = sessions.getFirst();
+        return !session.child() && matches(run, link, session.cwd(), session.startedAt())
+                && CodexLogParser.hasFirstPromptMarker(session.file(), run.sessionMarker(), cutoff);
     }
 
     private static CodexIndex indexCodex(Path root) {
@@ -110,7 +128,7 @@ final class ExternalAgentLogs {
         return new CodexIndex(byId, byParent);
     }
 
-    private Discovery claude(Run run, AgentSession link) {
+    private Discovery claude(Run run, AgentSession link, Instant cutoff) {
         Path root = directory(properties.claudeProjectsDir());
         if (root == null) {
             return missing("Claude Code 프로젝트 로그 디렉터리를 읽을 수 없습니다.");
@@ -128,7 +146,7 @@ final class ExternalAgentLogs {
         Path main = mains.getFirst();
         ClaudeSession identity = claudeSession(main);
         if (identity == null || !link.sessionId().equals(identity.id())
-                || !matches(run, link, identity.cwd(), identity.startedAt())) {
+                || !matches(run, link, identity.cwd(), identity.startedAt()) || afterCutoff(identity.startedAt(), cutoff)) {
             return mismatched();
         }
         List<ClaudeLogParser.Source> files = new ArrayList<>();
@@ -141,7 +159,9 @@ final class ExternalAgentLogs {
                 entries.filter(ExternalAgentLogs::isJsonl).sorted().forEach(file -> {
                     ClaudeSession child = claudeSession(file);
                     if (child != null && link.sessionId().equals(child.id())) {
-                        files.add(new ClaudeLogParser.Source(file, true));
+                        if (!afterCutoff(child.startedAt(), cutoff)) {
+                            files.add(new ClaudeLogParser.Source(file, true));
+                        }
                     } else {
                         warnings.add("메인 세션 ID를 확인할 수 없는 Claude Code 하위 로그를 제외했습니다: " + file.getFileName());
                     }
@@ -187,6 +207,10 @@ final class ExternalAgentLogs {
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    private static boolean afterCutoff(Instant at, Instant cutoff) {
+        return cutoff != null && (at == null || at.isAfter(cutoff));
     }
 
     private static boolean matches(Run run, AgentSession link, String cwd, Instant startedAt) {

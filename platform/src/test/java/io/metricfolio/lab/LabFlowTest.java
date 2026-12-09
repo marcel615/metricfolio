@@ -64,6 +64,8 @@ class LabFlowTest {
     @Autowired
     LabStore store;
     @Autowired
+    org.springframework.jdbc.core.simple.JdbcClient jdbc;
+    @Autowired
     BenchmarkCatalog catalog;
     @Autowired
     io.metricfolio.lab.web.RunViews views;
@@ -104,7 +106,8 @@ class LabFlowTest {
         mvc.perform(post("/experiments/" + experimentId + "/runs").param("groupId", "" + groupA).param("benchmarkId", "space-explorer"))
                 .andExpect(status().isBadRequest());
 
-        // 에이전트 결과물과 Claude Code 로그를 흉내낸다(작업 공간 경로와 cwd 일치)
+        useLegacyCollection(a1);
+        // 기존 실행의 작업 공간 경로와 cwd가 일치하는 Claude Code 로그
         Files.writeString(wsA.resolve("src/core/game.ts"), "export const x = 1;\n");
         Files.writeString(wsA.resolve("CLAUDE.md"), "workflow identity\n");
         String cwd = wsA.toString();
@@ -223,6 +226,9 @@ class LabFlowTest {
         Run first = runs.get(0);
         Run second = runs.get(1);
         Run third = runs.get(2);
+        useLegacyCollection(first);
+        useLegacyCollection(second);
+        useLegacyCollection(third);
         String cwd = "/external/shared";
         String main = "11111111-1111-4111-8111-111111111111";
         String other = "22222222-2222-4222-8222-222222222222";
@@ -313,6 +319,8 @@ class LabFlowTest {
         List<Run> runs = store.runs(experiment);
         Run main = runs.get(0);
         Run second = runs.get(1);
+        useLegacyCollection(main);
+        useLegacyCollection(second);
         String cwd = main.workspaceDir();
         String external = "/independent/claude";
         String mainId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -369,6 +377,96 @@ class LabFlowTest {
         assertThat(store.latestCollection(second.id()).orElseThrow().status()).isEqualTo("INCOMPLETE");
     }
 
+    @Test
+    void automaticallyCollectsRelatedSessionsAndKeepsTheFirstCaptureWindow() throws Exception {
+        long experiment = store.createExperiment("Automatic session collection", "");
+        store.addExperimentBenchmark(experiment, "tower-defense");
+        long group = store.createGroup(experiment, "Codex", "codex", "test", "", "", "", "");
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(post("/experiments/" + experiment + "/runs")
+                    .param("groupId", Long.toString(group)).param("benchmarkId", "tower-defense"))
+                    .andExpect(status().is3xxRedirection());
+        }
+        List<Run> runs = store.runs(experiment);
+        Run first = runs.get(0);
+        Run second = runs.get(1);
+        String cwd = "C:/shared/experiment";
+        String main = "a1000000-0000-4000-8000-000000000001";
+        String nativeChild = "a1000000-0000-4000-8000-000000000002";
+        String codexDelegate = "a1000000-0000-4000-8000-000000000003";
+        String claudeDelegate = "a1000000-0000-4000-8000-000000000004";
+        String repeated = "a1000000-0000-4000-8000-000000000005";
+        String unrelated = "a1000000-0000-4000-8000-000000000006";
+        Instant time = second.createdAt();
+        codexLog(main, cwd, time, null, 3);
+        codexLog(nativeChild, cwd, time, main, 2);
+        codexLog(codexDelegate, cwd, time, null, 7);
+        codexLog(repeated, cwd, time, null, 13);
+        codexLog(unrelated, cwd, time, null, 99);
+        appendCodexPrompt(repeated, time, "[Metricfolio run " + second.sessionMarker() + "]\\\n과제");
+        appendCodexPrompt(unrelated, time, "Unrelated first request");
+        appendCodexPrompt(unrelated, time, "[Metricfolio run " + first.sessionMarker() + "]\\\n과제");
+        Path project = Files.createDirectories(CLAUDE.resolve("C--shared-experiment"));
+        Files.writeString(project.resolve(claudeDelegate + ".jsonl"),
+                claudeRow("user", claudeDelegate, cwd, time, Map.of("content", "delegate")) + "\n"
+                + claudeRow("assistant", claudeDelegate, cwd, time,
+                        Map.of("id", "delegated", "stop_reason", "end_turn", "usage", Map.of("input_tokens", 11))) + "\n");
+        hook("codex", main, cwd, time, "start", null, "10:300", null);
+        hook("codex", main, cwd, time.plusNanos(1), "prompt", first.sessionMarker(), "10:300", null);
+        hook("codex", codexDelegate, cwd, time.plusNanos(2), "start", null, "20:400", "10:300");
+        hook("claude-code", claudeDelegate, cwd, time.plusNanos(3), "start", null, "30:500", "20:400");
+        hook("codex", unrelated, cwd, time, "start", null, "40:300", "10:200");
+        hook("codex", unrelated, cwd, time.plusNanos(1), "prompt", null, "40:300", "10:200");
+        hook("codex", unrelated, cwd, time.plusNanos(2), "prompt", first.sessionMarker(), "40:300", "10:200");
+        hook("codex", repeated, cwd, time, "start", null, "50:300", null);
+        hook("codex", repeated, cwd, time.plusNanos(1), "prompt", null, "50:300", null);
+
+        mvc.perform(get("/runs/" + first.id()).param("detect", "true")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(first.sessionMarker())))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("독립 위임 2건")));
+        mvc.perform(post("/runs/" + first.id() + "/submit")).andExpect(status().is3xxRedirection());
+        mvc.perform(post("/runs/" + second.id() + "/submit")).andExpect(status().is3xxRedirection());
+        var metrics = latestMetrics(first);
+        assertThat(metrics.path("linkedAgentSessionId").asString()).isEqualTo(main);
+        assertThat(metrics.path("providerTokens").path("openai").path("input").asInt()).isEqualTo(12);
+        assertThat(metrics.path("providerTokens").path("anthropic").path("input").asInt()).isEqualTo(11);
+        assertThat(latestMetrics(second).path("tokens").path("input").asInt()).isEqualTo(13);
+        var firstCollection = store.latestCollection(first.id()).orElseThrow();
+        assertThat(firstCollection.status()).isEqualTo("COLLECTED");
+        assertThat(firstCollection.sourcesJson()).doesNotContain(unrelated, repeated);
+        Instant cutoff = store.run(first.id()).orElseThrow().sessionCutoff();
+
+        Files.writeString(CODEX.resolve(main + ".jsonl"), Json.write(Map.of("type", "event_msg",
+                "timestamp", cutoff.plusNanos(1000).toString(), "payload", Map.of("type", "token_count",
+                        "info", Map.of("total_token_usage", Map.of("input_tokens", 250))))) + "\n",
+                java.nio.file.StandardOpenOption.APPEND);
+        mvc.perform(post("/runs/" + first.id() + "/collect")).andExpect(status().is3xxRedirection());
+        assertThat(latestMetrics(first).path("providerTokens").path("openai").path("input").asInt()).isEqualTo(12);
+        assertThat(latestMetrics(first).path("delegatedSessions").size()).isEqualTo(2);
+        assertThat(store.run(first.id()).orElseThrow().sessionCutoff()).isEqualTo(cutoff);
+        assertThat(Files.readString(Path.of(store.latestCollection(first.id()).orElseThrow().snapshotDir())
+                .getParent().resolve("logs/codex/" + main + ".jsonl"))).doesNotContain("250");
+    }
+
+    private static void hook(String agent, String id, String cwd, Instant at, String kind, String marker, String process,
+            String parent) throws Exception {
+        var event = new LinkedHashMap<String, Object>();
+        event.put("agent", agent);
+        event.put("sessionId", id);
+        event.put("cwd", cwd);
+        event.put("at", at.toString());
+        event.put("kind", kind);
+        event.put("marker", marker);
+        event.put("process", process);
+        event.put("parent", parent);
+        Path directory = Files.createDirectories(HOME.resolve(".session-events"));
+        Files.writeString(directory.resolve(java.util.UUID.randomUUID() + ".json"), Json.write(event));
+    }
+
+    private void useLegacyCollection(Run run) {
+        jdbc.sql("update run set session_marker = null where id = ?").param(run.id()).update();
+    }
+
     private static String delegationLine(String agent, String cwd, String sessionId) {
         return Json.write(Map.of("agent", agent, "cwd", cwd, "sessionId", sessionId)) + "\n";
     }
@@ -402,6 +500,13 @@ class LabFlowTest {
         Files.writeString(CODEX.resolve(id + ".jsonl"), Json.write(Map.of("ordinal", 0, "type", "session_meta", "payload", meta))
                 + "\n" + inherited + start + "\n" + Json.write(Map.of("ordinal", 3, "type", "event_msg", "payload", count))
                 + "\n" + end + "\n");
+    }
+
+    private static void appendCodexPrompt(String id, Instant timestamp, String text) throws Exception {
+        var item = Map.of("type", "UserMessage", "content", List.of(Map.of("type", "input_text", "text", text)));
+        String event = Json.write(Map.of("type", "event_msg", "timestamp", timestamp.toString(),
+                "payload", Map.of("type", "item_completed", "item", item)));
+        Files.writeString(CODEX.resolve(id + ".jsonl"), event + "\n", java.nio.file.StandardOpenOption.APPEND);
     }
 
     private static String claudeRow(String type, String id, String cwd, Instant timestamp, Map<String, Object> message) {
