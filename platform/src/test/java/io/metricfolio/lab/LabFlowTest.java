@@ -15,6 +15,7 @@ import io.metricfolio.lab.support.Json;
 import java.io.ByteArrayInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,11 +36,13 @@ class LabFlowTest {
 
     static final Path HOME;
     static final Path CLAUDE;
+    static final Path CODEX;
 
     static {
         try {
             HOME = Files.createTempDirectory("mf-home");
             CLAUDE = Files.createTempDirectory("mf-claude");
+            CODEX = Files.createTempDirectory("mf-codex");
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
@@ -53,7 +56,7 @@ class LabFlowTest {
         r.add("metricfolio.home", HOME::toString);
         r.add("metricfolio.benchmarks-dir", () -> "../benchmarks");
         r.add("metricfolio.claude-projects-dir", CLAUDE::toString);
-        r.add("metricfolio.codex-sessions-dir", () -> "");
+        r.add("metricfolio.codex-sessions-dir", CODEX::toString);
     }
 
     @Autowired
@@ -85,7 +88,7 @@ class LabFlowTest {
                 .andExpect(status().is3xxRedirection());
         mvc.perform(post("/experiments/" + experimentId + "/runs").param("groupId", "" + groupA).param("benchmarkId", "tower-defense"))
                 .andExpect(status().is3xxRedirection());
-        List<Run> runs = store.runsForBenchmark("tower-defense");
+        List<Run> runs = store.runs(experimentId);
         assertThat(runs).hasSize(3);
         Run a1 = runs.stream().filter(r -> r.groupId() == groupA && r.attempt() == 1).findFirst().orElseThrow();
         Run a2 = runs.stream().filter(r -> r.groupId() == groupA && r.attempt() == 2).findFirst().orElseThrow();
@@ -204,5 +207,115 @@ class LabFlowTest {
         mvc.perform(post("/runs/" + a1.id() + "/evaluations").header("Host", "localhost:18080").header("Origin", "http://localhost:18080")
                 .param("visual", "4").param("usability", "3").param("interaction", "5").param("stability", "4").param("satisfaction", "4"))
                 .andExpect(status().is3xxRedirection());
+    }
+
+    @Test
+    void externalSessionsStaySeparateAcrossRunsAndRecollection() throws Exception {
+        long experimentId = store.createExperiment("External sessions", "");
+        store.addExperimentBenchmark(experimentId, "tower-defense");
+        long codex = store.createGroup(experimentId, "Codex", "codex", "test", "", "", "", "");
+        long claude = store.createGroup(experimentId, "Claude", "claude-code", "test", "", "", "", "");
+        for (long group : List.of(codex, codex, claude)) {
+            mvc.perform(post("/experiments/" + experimentId + "/runs")
+                    .param("groupId", Long.toString(group)).param("benchmarkId", "tower-defense")).andExpect(status().is3xxRedirection());
+        }
+        List<Run> runs = store.runs(experimentId);
+        Run first = runs.get(0);
+        Run second = runs.get(1);
+        Run third = runs.get(2);
+        String cwd = "/external/shared";
+        String main = "11111111-1111-4111-8111-111111111111";
+        String other = "22222222-2222-4222-8222-222222222222";
+        String child = "33333333-3333-4333-8333-333333333333";
+        String claudeId = "44444444-4444-4444-8444-444444444444";
+        Instant start = Instant.now().plusSeconds(1);
+        codexLog(main, cwd, start, null, 3);
+        codexLog(other, cwd, start, null, 90);
+        codexLog(child, "/child/worktree", start, main, 7);
+        String delegation = Json.write(Map.of("type", "response_item", "payload",
+                Map.of("type", "function_call", "name", "spawn_agent", "call_id", "same-delegation"))) + "\n";
+        for (String session : List.of(main, child)) {
+            Files.writeString(CODEX.resolve(session + ".jsonl"), delegation, java.nio.file.StandardOpenOption.APPEND);
+        }
+
+        linkExternalSession(first, cwd, "");
+        mvc.perform(get("/runs/" + first.id()).param("detect", "true")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("메인 세션 ID를 저장하세요.")));
+        linkExternalSession(first, cwd, main);
+        mvc.perform(post("/runs/" + second.id() + "/agent-session").param("cwd", cwd).param("sessionId", main))
+                .andExpect(status().isBadRequest());
+        linkExternalSession(second, cwd, other);
+        mvc.perform(get("/runs/" + first.id()).param("detect", "true")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Codex 2개")));
+        mvc.perform(post("/runs/" + first.id() + "/submit")).andExpect(status().is3xxRedirection());
+        mvc.perform(post("/runs/" + second.id() + "/submit")).andExpect(status().is3xxRedirection());
+        assertThat(latestMetrics(first).path("tokens").path("input").asLong()).isEqualTo(10);
+        assertThat(latestMetrics(first).path("process").path("delegations").asInt()).isEqualTo(1);
+        assertThat(latestMetrics(second).path("tokens").path("input").asLong()).isEqualTo(90);
+
+        var collected = store.latestCollection(first.id()).orElseThrow();
+        Files.copy(CODEX.resolve(main + ".jsonl"), CODEX.resolve("duplicate-" + main + ".jsonl"));
+        mvc.perform(get("/runs/" + first.id()).param("detect", "true")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("같은 메인 세션 ID의 로그가 여러 개")));
+        mvc.perform(post("/runs/" + first.id() + "/collect")).andExpect(status().is3xxRedirection());
+        assertThat(store.latestCollection(first.id()).orElseThrow().status()).isEqualTo("INCOMPLETE");
+        assertThat(store.collection(collected.id()).orElseThrow()).isEqualTo(collected);
+
+        Path project = Files.createDirectories(CLAUDE.resolve("-external-shared"));
+        var agentCall = Map.of("type", "tool_use", "name", "Agent", "id", "same-agent-call");
+        String claudeMain = claudeRow("user", claudeId, cwd, start, Map.of("content", "test")) + "\n"
+                + claudeRow("assistant", claudeId, cwd, start.plusSeconds(5),
+                        Map.of("id", "message-main", "stop_reason", "end_turn", "usage", Map.of("input_tokens", 4),
+                                "content", List.of(agentCall)));
+        Files.writeString(project.resolve(claudeId + ".jsonl"), claudeMain);
+        Path children = Files.createDirectories(project.resolve(claudeId).resolve("subagents"));
+        Files.writeString(children.resolve("agent-valid.jsonl"), claudeRow("assistant", claudeId, cwd, start.plusSeconds(2),
+                Map.of("id", "message-child", "usage", Map.of("input_tokens", 6), "content", List.of(agentCall))));
+        Files.writeString(children.resolve("agent-unrelated.jsonl"), claudeRow("assistant", other, cwd, start.plusSeconds(3),
+                Map.of("id", "message-unrelated", "usage", Map.of("input_tokens", 100))));
+        Path usage = Path.of(third.workspaceDir()).resolve(".metricfolio/claude-usage.jsonl");
+        Files.writeString(usage, statusSample(claudeId, start, 10) + "\n" + statusSample(other, start.plusSeconds(1), 99) + "\n"
+                + statusSample(claudeId, start.plusSeconds(5), 12) + "\n");
+        linkExternalSession(third, cwd, claudeId);
+        mvc.perform(get("/runs/" + third.id()).param("detect", "true")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Claude Code 2개")));
+        mvc.perform(post("/runs/" + third.id() + "/submit")).andExpect(status().is3xxRedirection());
+        var metrics = latestMetrics(third);
+        assertThat(metrics.path("tokens").path("input").asLong()).isEqualTo(10);
+        assertThat(metrics.path("process").path("delegations").asInt()).isEqualTo(1);
+        assertThat(metrics.path("usage").path("fiveHour").path("deltaPp").asDouble()).isEqualTo(2);
+        var collection = store.latestCollection(third.id()).orElseThrow();
+        assertThat(Path.of(collection.snapshotDir()).resolve(".metricfolio/claude-usage.jsonl")).doesNotExist();
+        assertThat(Files.readString(Path.of(collection.snapshotDir()).getParent().resolve("logs/claude-statusline/claude-usage.jsonl")))
+                .doesNotContain(other);
+    }
+
+    private void linkExternalSession(Run run, String cwd, String sessionId) throws Exception {
+        mvc.perform(post("/runs/" + run.id() + "/agent-session").param("cwd", cwd).param("sessionId", sessionId))
+                .andExpect(status().is3xxRedirection());
+    }
+
+    private tools.jackson.databind.JsonNode latestMetrics(Run run) {
+        return Json.tree(store.latestCollection(run.id()).orElseThrow().metricsJson());
+    }
+
+    private static void codexLog(String id, String cwd, Instant startedAt, String parent, int input) throws Exception {
+        Map<String, Object> meta = new LinkedHashMap<>(Map.of("id", id, "cwd", cwd, "timestamp", startedAt.toString()));
+        if (parent != null) {
+            meta.put("thread_source", "subagent");
+            meta.put("parent_thread_id", parent);
+        }
+        Map<String, Object> count = Map.of("type", "token_count", "info", Map.of("total_token_usage", Map.of("input_tokens", input)));
+        Files.writeString(CODEX.resolve(id + ".jsonl"), Json.write(Map.of("type", "session_meta", "payload", meta))
+                + "\n" + Json.write(Map.of("type", "event_msg", "payload", count)) + "\n");
+    }
+
+    private static String claudeRow(String type, String id, String cwd, Instant timestamp, Map<String, Object> message) {
+        return Json.write(Map.of("type", type, "sessionId", id, "cwd", cwd, "timestamp", timestamp.toString(), "message", message));
+    }
+
+    private static String statusSample(String id, Instant timestamp, int percentage) {
+        return Json.write(Map.of("sessionId", id, "ts", timestamp.toString(),
+                "rateLimits", Map.of("five_hour", Map.of("used_percentage", percentage, "resets_at", 1800000000))));
     }
 }

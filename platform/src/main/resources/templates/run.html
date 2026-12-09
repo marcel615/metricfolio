@@ -25,18 +25,42 @@
   <div class="cols">
     <section class="panel">
       <h3>외부 에이전트 실행 안내</h3>
-      <p>아래 독립 작업 공간에서 <strong th:text="${v.group().agentName()}"></strong>(모델 <span th:text="${v.group().model()}"></span>)을 실행하고 다음 공통 시작 프롬프트를 그대로 입력하세요. 측정 중에는 다른 세션을 사용하지 마세요.</p>
+      <p><strong th:text="${v.group().agentName()}"></strong>(모델 <span th:text="${v.group().model()}"></span>)에서 과제를 수행하세요. 측정 중에는 다른 세션을 사용하지 마세요.</p>
+      <p>결과물 작업 공간</p>
       <p class="copy"><code th:text="${v.workspaceHostPath()}"></code></p>
-      <p class="copy"><code>이 작업 공간의 TASK.md에 정의된 과제를 수행하세요.</code></p>
+      <p th:if="${agentSession == null}">이 디렉터리에서 에이전트를 실행하고 다음 프롬프트를 입력하세요.</p>
+      <p th:if="${agentSession != null}">저장한 에이전트 실행 디렉터리에서 새 세션을 시작하고 다음 프롬프트를 입력하세요. 필요하면 시작 명령에 <code>--add-dir</code>로 결과물 작업 공간을 추가하세요.</p>
+      <p class="copy"><code th:text="${agentSession == null ? '이 작업 공간의 TASK.md에 정의된 과제를 수행하세요.' : '결과물 작업 공간 ' + v.workspaceHostPath() + '의 TASK.md에 정의된 과제를 수행하고, 해당 작업 공간에 결과물을 저장하세요.'}"></code></p>
       <ul class="small muted">
         <li>작업 공간에는 이 과제의 공통 자료만 있으며 다른 비교군의 결과는 포함되지 않습니다.</li>
-        <li th:if="${v.group().agent() == 'claude-code'}">Claude Code 구독 사용률은 작업 공간의 statusLine 설정으로 기록됩니다. 대화형 <code>claude</code> 세션에서 실행해야 하며, 비대화형(-p) 실행은 사용률이 미수집됩니다.</li>
-        <li th:if="${v.group().agent() == 'codex'}">Codex 사용률·토큰은 세션 로그(~/.codex/sessions)에서 작업 공간 경로로 찾아 수집합니다.</li>
+        <li th:if="${v.group().agent() == 'claude-code'}">Claude Code 구독 사용률은 대화형 <code>claude</code>의 statusLine에서 기록합니다. 비대화형(-p) 실행에서는 미수집됩니다.</li>
+        <li th:if="${agentSession != null and v.group().agent() == 'claude-code'}">
+          외부 디렉터리에서 대화형 Claude Code를 시작할 때 <code>--settings</code>에 다음 파일을 지정하세요.
+          <code th:text="${v.workspaceHostPath() + '/.claude/settings.json'}"></code>
+          <code>--session-id</code>에 새 UUID를 지정했으면 여기에 같은 값을 저장하세요.
+        </li>
+        <li th:if="${agentSession != null and v.group().agent() == 'codex'}">새 세션의 ID를 확인해 아래에 저장하세요. CLI에서 <code>/status</code>로 확인하거나 <code>codex exec --json</code>의 <code>thread.started.thread_id</code>를 사용하세요.</li>
       </ul>
+      <details th:attr="open=${agentSession != null ? 'open' : null}">
+        <summary>별도 디렉터리에서 실행</summary>
+        <form method="post" th:action="@{/runs/{id}/agent-session(id=${v.run().id()})}">
+          <label>에이전트 실행 디렉터리
+            <input name="cwd" maxlength="4096" th:value="${agentSession?.cwd()}" placeholder="호스트 절대 경로">
+          </label>
+          <label>메인 세션 ID
+            <input name="sessionId" maxlength="36" th:value="${agentSession?.sessionId()}" placeholder="실행 후에도 입력 가능">
+          </label>
+          <p class="small muted">작업 공간을 준비한 후 시작한 세션을 연결하세요. 두 칸을 비워 저장하면 작업 공간에서의 직접 실행으로 돌아갑니다.</p>
+          <button class="btn small" type="submit">실행 설정 저장</button>
+        </form>
+      </details>
       <p>
         <a class="btn small" th:href="@{/runs/{id}(id=${v.run().id()}, detect=true)}">로그 감지</a>
         <span th:if="${detected != null}" th:text="'감지된 세션 로그: Codex ' + ${detected.codex().size()} + '개, Claude Code ' + ${detected.claude().size()} + '개'"></span>
       </p>
+      <ul class="small muted" th:if="${detected != null and !detected.warnings().isEmpty()}">
+        <li th:each="warning : ${detected.warnings()}" th:text="${warning}"></li>
+      </ul>
       <form method="post" th:action="@{/runs/{id}/submit(id=${v.run().id()})}" class="inline" th:if="${v.run().submittedAt() == null}">
         <button class="btn primary" type="submit">수행 완료 · 결과 수집</button>
       </form>

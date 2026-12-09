@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -32,11 +33,13 @@ public class CodexLogParser {
 
     static final Pattern SKILL_PATH = Pattern.compile("([A-Za-z0-9_.:-]+)[\\\\/]+SKILL\\.md");
     private static final Set<String> DELEGATION_TOOLS = Set.of("spawn_agent");
+    private static final Set<String> TOOL_CALL_TYPES = Set.of("function_call", "custom_tool_call", "local_shell_call", "web_search_call");
 
     public ParsedLog parse(List<Path> files) {
         ParsedLog log = new ParsedLog("openai");
+        Set<String> seenCalls = new HashSet<>();
         for (Path file : files) {
-            parseFile(file, log);
+            parseFile(file, log, seenCalls);
         }
         log.rateSamples.sort((a, b) -> a.at().compareTo(b.at()));
         log.turns.sort((a, b) -> a.start().compareTo(b.start()));
@@ -46,14 +49,19 @@ public class CodexLogParser {
 
     /** 세션 파일의 첫 줄(session_meta)에서 cwd를 읽는다. */
     public static String sessionCwd(Path file) {
+        JsonNode header = sessionHeader(file);
+        return header == null ? null : header.path("payload").path("cwd").asString(null);
+    }
+
+    static JsonNode sessionHeader(Path file) {
         try (var lines = Files.lines(file)) {
-            return lines.findFirst().map(Json::tree).map(j -> j.path("payload").path("cwd").asString(null)).orElse(null);
+            return lines.findFirst().map(Json::tree).orElse(null);
         } catch (IOException | RuntimeException e) {
             return null;
         }
     }
 
-    private void parseFile(Path file, ParsedLog log) {
+    private void parseFile(Path file, ParsedLog log, Set<String> seenCalls) {
         List<String> lines;
         try {
             lines = Files.readAllLines(file);
@@ -92,9 +100,7 @@ public class CodexLogParser {
             String ptype = p.path("type").asString("");
             if ("session_meta".equals(type)) {
                 sessionId = p.path("id").asString(p.path("session_id").asString(null));
-                JsonNode sub = p.path("source").path("subagent");
-                subagent = (!sub.isMissingNode() && !sub.isNull()) || "subagent".equals(p.path("thread_source").asString(""))
-                        || "guardian_review".equals(p.path("thread_source").asString(""));
+                subagent = isSubagent(p);
             } else if ("event_msg".equals(type)) {
                 switch (ptype) {
                     case "token_count" -> {
@@ -133,8 +139,12 @@ public class CodexLogParser {
                     default -> {
                     }
                 }
-            } else if ("response_item".equals(type)) {
-                handleResponseItem(p, ptype, log);
+            } else if ("response_item".equals(type) && TOOL_CALL_TYPES.contains(ptype)) {
+                // Forked subagent context can repeat the parent's original tool calls.
+                String call = p.path("call_id").asString(p.path("id").asString(""));
+                if (call.isBlank() || seenCalls.add(call)) {
+                    handleResponseItem(p, ptype, log);
+                }
             }
         }
         for (Instant start : openTurns.values()) {
@@ -156,6 +166,13 @@ public class CodexLogParser {
             log.reasoningTokens += lastTotal.path("reasoning_output_tokens").asLong(0);
         }
         log.sessions.add(new ParsedLog.Session(file.getFileName().toString(), sessionId, subagent ? "subagent" : "session", first, last));
+    }
+
+    static boolean isSubagent(JsonNode meta) {
+        String source = meta.path("thread_source").asString("");
+        return meta.path("source").path("subagent").isObject()
+                || meta.path("source").path("subagent").isString()
+                || "subagent".equals(source) || "guardian_review".equals(source);
     }
 
     /** window_minutes로 5시간·주간 창을 고르고, 값이 없으면 기존 위치(primary/secondary)를 쓴다. */

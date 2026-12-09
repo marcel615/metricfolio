@@ -1,5 +1,6 @@
 package io.metricfolio.lab.store;
 
+import io.metricfolio.lab.store.Records.AgentSession;
 import io.metricfolio.lab.store.Records.Collection;
 import io.metricfolio.lab.store.Records.Experiment;
 import io.metricfolio.lab.store.Records.Group;
@@ -11,6 +12,7 @@ import io.metricfolio.lab.store.Records.Validation;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -117,6 +119,26 @@ public class LabStore {
 
     public Optional<Run> run(long id) {
         return jdbc.sql("select * from run where id = ?").param(id).query(RUN).optional();
+    }
+
+    public Optional<AgentSession> agentSession(long runId) {
+        return jdbc.sql("select cwd, session_id from run_agent_session where run_id = ?").param(runId)
+                .query((rs, i) -> new AgentSession(rs.getString("cwd"), rs.getString("session_id"))).optional();
+    }
+
+    public void saveAgentSession(long runId, AgentSession session) {
+        jdbc.sql("""
+                merge into run_agent_session linked
+                using (values (cast(:runId as bigint), cast(:cwd as text), cast(:sessionId as varchar(36)))) incoming(run_id, cwd, session_id)
+                on linked.run_id = incoming.run_id
+                when matched then update set cwd = incoming.cwd, session_id = incoming.session_id
+                when not matched then insert (run_id, cwd, session_id)
+                    values (incoming.run_id, incoming.cwd, incoming.session_id)
+                """).param("runId", runId).param("cwd", session.cwd()).param("sessionId", session.sessionId(), Types.VARCHAR).update();
+    }
+
+    public void clearAgentSession(long runId) {
+        jdbc.sql("delete from run_agent_session where run_id = ?").param(runId).update();
     }
 
     public List<Run> runs(long experimentId) {
