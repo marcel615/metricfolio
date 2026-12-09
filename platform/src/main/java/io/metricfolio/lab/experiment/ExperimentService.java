@@ -114,6 +114,11 @@ public class ExperimentService {
         return collections.collect(run, store.group(run.groupId()));
     }
 
+    public void prepareDelegationSettings(long runId) {
+        Run run = store.run(runId).orElseThrow();
+        workspaces.prepareDelegationSettings(Path.of(run.workspaceDir()));
+    }
+
     private static String blankToNull(String s) {
         return s == null || s.isBlank() ? null : s.trim();
     }

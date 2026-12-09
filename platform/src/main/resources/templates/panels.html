@@ -19,7 +19,7 @@
 
 <!-- 개발 효율성 측정값 -->
 <section th:fragment="efficiency(v)" class="panel">
-  <h3>개발 효율성 <span class="small muted">(측정값 그대로, 종합 점수 없음)</span></h3>
+  <h3>개발 효율성 <span class="small muted" th:if="${v.metrics() != null and v.metrics()['delegatedSessions'] != null}">메인 세션</span></h3>
   <p class="muted" th:if="${v.metrics() == null}">아직 수집하지 않았습니다.</p>
   <th:block th:if="${v.metrics() != null}" th:with="m=${v.metrics()}">
     <dl class="kv">
@@ -62,7 +62,7 @@
 
 <!-- 과정 분석 -->
 <section th:fragment="process(v)" class="panel">
-  <h3>과정 분석 <span class="small muted">(품질 점수로 환산하지 않음)</span></h3>
+  <h3>과정 분석 <span class="small muted" th:if="${v.metrics() != null and v.metrics()['delegatedSessions'] != null}">메인 세션</span></h3>
   <p class="muted" th:if="${v.metrics() == null}">아직 수집하지 않았습니다.</p>
   <th:block th:if="${v.metrics() != null}" th:with="p=${v.metrics()['process']}">
     <h4>Skill</h4>
@@ -76,6 +76,46 @@
     <p><span class="tag" th:each="d : ${p['delegationTargets']}" th:text="${d}"></span></p>
   </th:block>
 </section>
+
+<div class="panel" th:fragment="delegated(m)">
+  <h3>공급자별 토큰 사용량</h3>
+  <table class="compact">
+    <thead><tr><th>공급자</th><th>입력</th><th>캐시 읽기</th><th>캐시 생성</th><th>출력</th><th>추론</th></tr></thead>
+    <tbody>
+    <tr th:each="p : ${m['providerTokens']}" th:with="t=${p.value}">
+      <th scope="row" th:text="${p.key == 'openai'} ? 'OpenAI' : 'Anthropic'"></th>
+      <td th:text="${@fmt.num(t['input'])}"></td><td th:text="${@fmt.num(t['cachedInput'])}"></td>
+      <td th:text="${@fmt.num(t['cacheWrite'])}"></td><td th:text="${@fmt.num(t['output'])}"></td>
+      <td th:text="${@fmt.num(t['reasoning'])}"></td>
+    </tr>
+    </tbody>
+  </table>
+  <h4>독립 위임 세션</h4>
+  <p class="small muted">토큰은 메인과 독립 위임 세션을 공급자별로 합산합니다. 구독 사용률은 각 세션에서 관측한 값을 표시합니다.</p>
+  <details th:each="d : ${m['delegatedSessions']}" th:with="x=${d['metrics']}">
+    <summary><span th:text="${d['agent'] == 'codex'} ? 'OpenAI · Codex' : 'Anthropic · Claude Code'"></span>
+      <code th:text="${d['sessionId']}"></code> <span th:text="${@fmt.label(d['status'])}"></span></summary>
+    <p class="small"><code th:text="${d['cwd']}"></code></p>
+    <dl class="kv">
+      <dt>작업 시간</dt><dd th:text="${@fmt.duration(@fmt.get(x, 'time.agentWorkSeconds'))}"></dd>
+      <dt>입력 / 출력 토큰</dt><dd th:text="${@fmt.num(@fmt.get(x, 'tokens.input'))} + ' / ' + ${@fmt.num(@fmt.get(x, 'tokens.output'))}"></dd>
+      <dt>도구 호출</dt><dd><span class="tag" th:each="t : ${x['process']['tools']}" th:text="${t.key} + ' × ' + ${t.value}"></span></dd>
+      <dt>네이티브 위임</dt><dd th:text="${@fmt.num(@fmt.get(x, 'process.delegations'))}"></dd>
+    </dl>
+    <table class="compact">
+      <thead><tr><th>구독 사용률</th><th>시작</th><th>종료</th><th>변화</th><th>상태</th></tr></thead>
+      <tbody>
+      <tr th:each="w : ${@fmt.windows()}" th:with="u=${@fmt.get(x, 'usage.' + w)}">
+        <th scope="row" th:text="${w == 'fiveHour'} ? '5시간' : '주간'"></th>
+        <td th:text="${@fmt.pct(u['start'])}"></td><td th:text="${@fmt.pct(u['end'])}"></td>
+        <td th:text="${@fmt.pp(u['deltaPp'])}"></td>
+        <td><span th:text="${@fmt.label(u['status'])}"></span> <span class="small" th:text="${u['reason']} ?: ${u['note']}"></span></td>
+      </tr>
+      </tbody>
+    </table>
+    <ul class="warnings" th:unless="${x['warnings'].isEmpty()}"><li th:each="w : ${x['warnings']}" th:text="${w}"></li></ul>
+  </details>
+</div>
 
 <!-- 기능 검증 -->
 <section th:fragment="validation(v)" class="panel">

@@ -31,7 +31,11 @@ final class ExternalAgentLogs {
     private record ClaudeSession(String id, String cwd, Instant startedAt) {
     }
 
+    private record CodexIndex(Map<String, List<CodexSession>> byId, Map<String, List<CodexSession>> byParent) {
+    }
+
     private final LabProperties properties;
+    private CodexIndex codexIndex;
 
     ExternalAgentLogs(LabProperties properties) {
         this.properties = properties;
@@ -53,22 +57,10 @@ final class ExternalAgentLogs {
         if (root == null) {
             return missing("Codex 세션 로그 디렉터리를 읽을 수 없습니다.");
         }
-        Map<String, List<CodexSession>> byId = new HashMap<>();
-        Map<String, List<CodexSession>> byParent = new HashMap<>();
-        try (var paths = Files.walk(root)) {
-            paths.filter(ExternalAgentLogs::isJsonl).sorted().forEach(file -> {
-                CodexSession session = codexSession(file);
-                if (session != null) {
-                    byId.computeIfAbsent(session.id(), ignored -> new ArrayList<>()).add(session);
-                    if (session.child() && session.parentId() != null) {
-                        byParent.computeIfAbsent(session.parentId(), ignored -> new ArrayList<>()).add(session);
-                    }
-                }
-            });
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+        if (codexIndex == null) {
+            codexIndex = indexCodex(root);
         }
-        List<CodexSession> roots = byId.getOrDefault(link.sessionId(), List.of());
+        List<CodexSession> roots = codexIndex.byId().getOrDefault(link.sessionId(), List.of());
         if (roots.size() != 1) {
             return unmatched(roots.size());
         }
@@ -89,14 +81,33 @@ final class ExternalAgentLogs {
             if (!seen.add(session.id())) {
                 continue;
             }
-            if (byId.get(session.id()).size() != 1) {
+            if (codexIndex.byId().get(session.id()).size() != 1) {
                 warnings.add("같은 ID의 Codex 하위 세션 로그가 여러 개여서 제외했습니다: " + session.id());
                 continue;
             }
             files.add(session.file());
-            pending.addAll(byParent.getOrDefault(session.id(), List.of()));
+            pending.addAll(codexIndex.byParent().getOrDefault(session.id(), List.of()));
         }
         return new Discovery(List.copyOf(files), List.of(), List.copyOf(warnings));
+    }
+
+    private static CodexIndex indexCodex(Path root) {
+        Map<String, List<CodexSession>> byId = new HashMap<>();
+        Map<String, List<CodexSession>> byParent = new HashMap<>();
+        try (var paths = Files.walk(root)) {
+            paths.filter(ExternalAgentLogs::isJsonl).sorted().forEach(file -> {
+                CodexSession session = codexSession(file);
+                if (session != null) {
+                    byId.computeIfAbsent(session.id(), ignored -> new ArrayList<>()).add(session);
+                    if (session.child() && session.parentId() != null) {
+                        byParent.computeIfAbsent(session.parentId(), ignored -> new ArrayList<>()).add(session);
+                    }
+                }
+            });
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return new CodexIndex(byId, byParent);
     }
 
     private Discovery claude(Run run, AgentSession link) {

@@ -10,6 +10,7 @@ import io.metricfolio.lab.store.Records.AgentSession;
 import io.metricfolio.lab.store.Records.Run;
 import io.metricfolio.lab.support.Files2;
 import io.metricfolio.lab.validation.ValidationService;
+import io.metricfolio.lab.workspace.WorkspaceService;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -56,6 +57,8 @@ public class RunController {
         AgentSession agentSession = store.agentSession(id).orElse(null);
         model.addAttribute("v", view);
         model.addAttribute("agentSession", agentSession);
+        model.addAttribute("hasClaudeDelegationSettings",
+                Files.isRegularFile(Path.of(view.run().workspaceDir()).resolve(WorkspaceService.CLAUDE_SETTINGS)));
         model.addAttribute("events", store.events(id));
         model.addAttribute("criteria", ReviewContract.CRITERIA);
         if (detect) {
@@ -71,6 +74,13 @@ public class RunController {
             @RequestParam(defaultValue = "") String sessionId, RedirectAttributes redirect) {
         collections.configureAgentSession(id, cwd, sessionId);
         redirect.addFlashAttribute("message", "에이전트 실행 설정을 저장했습니다.");
+        return "redirect:/runs/" + id;
+    }
+
+    @PostMapping("/runs/{id}/delegation-settings")
+    public String prepareDelegationSettings(@PathVariable long id, RedirectAttributes redirect) {
+        experiments.prepareDelegationSettings(id);
+        redirect.addFlashAttribute("message", "독립 위임에 사용할 Claude Code 설정을 준비했습니다.");
         return "redirect:/runs/" + id;
     }
 

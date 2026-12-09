@@ -23,7 +23,7 @@ import tools.jackson.databind.JsonNode;
  * <ul>
  * <li>토큰: 세션별 마지막 token_count.info.total_token_usage 합계</li>
  * <li>사용률: token_count.rate_limits.primary(5시간)·secondary(주간) used_percent, resets_at</li>
- * <li>사용자 턴: task_started의 turn_trigger = composer, 종료는 같은 turn_id의 task_complete/turn_aborted</li>
+ * <li>사용자 턴: task_started의 turn_trigger = composer 또는 exec, 종료는 같은 turn_id의 task_complete/turn_aborted</li>
  * <li>사용자 메시지: item_completed(UserMessage), 구형 로그는 event_msg user_message</li>
  * <li>도구: response_item function_call·custom_tool_call·local_shell_call·web_search_call, 위임: spawn_agent</li>
  * <li>Skill: 도구 입력·명령에서 SKILL.md 경로 읽기를 감지(Codex 로그에 Skill 전용 이벤트가 없음)</li>
@@ -78,6 +78,8 @@ public class CodexLogParser {
         // 하위 에이전트(자동 검토 guardian, spawn_agent) 세션은 부모와 cwd가 같다. 토큰·도구 사용은 포함하되
         // 그 안의 지시 메시지와 턴은 사용자 입력이 아니므로 개입·작업 시간에 넣지 않는다.
         boolean subagent = false;
+        boolean hasSessionHeader = false;
+        long historyStart = 0;
         int userMessagesBefore = log.userMessages.size();
         for (String line : lines) {
             if (line.isBlank()) {
@@ -90,18 +92,29 @@ public class CodexLogParser {
                 log.warnings.add("Codex 로그 줄 해석 실패: " + file.getFileName());
                 continue;
             }
+            String type = j.path("type").asString("");
+            JsonNode p = j.path("payload");
+            if ("session_meta".equals(type)) {
+                if (hasSessionHeader) {
+                    continue;
+                }
+                hasSessionHeader = true;
+                sessionId = p.path("id").asString(p.path("session_id").asString(null));
+                subagent = isSubagent(p);
+                if (subagent) {
+                    historyStart = p.path("subagent_history_start_ordinal").asLong(0);
+                }
+            } else if (j.path("ordinal").asLong(Long.MAX_VALUE) < historyStart) {
+                // Codex can copy the parent's transcript into a child's rollout.
+                continue;
+            }
             Instant at = parseInstant(j.path("timestamp").asString(null));
             if (at != null) {
                 first = first == null ? at : first;
                 last = at;
             }
-            String type = j.path("type").asString("");
-            JsonNode p = j.path("payload");
             String ptype = p.path("type").asString("");
-            if ("session_meta".equals(type)) {
-                sessionId = p.path("id").asString(p.path("session_id").asString(null));
-                subagent = isSubagent(p);
-            } else if ("event_msg".equals(type)) {
+            if ("event_msg".equals(type)) {
                 switch (ptype) {
                     case "token_count" -> {
                         JsonNode total = p.path("info").path("total_token_usage");
@@ -119,7 +132,7 @@ public class CodexLogParser {
                     case "task_started" -> {
                         JsonNode attribution = p.path("turn_attribution");
                         String trigger = attribution.path("turn_trigger").asString(null);
-                        if (!subagent && (trigger == null || "composer".equals(trigger))) {
+                        if (!subagent && (trigger == null || "composer".equals(trigger) || "exec".equals(trigger))) {
                             openTurns.put(p.path("turn_id").asString(attribution.path("turn_id").asString("?")), at);
                         }
                     }
