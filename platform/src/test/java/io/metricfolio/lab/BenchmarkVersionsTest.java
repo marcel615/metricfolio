@@ -68,6 +68,16 @@ class BenchmarkVersionsTest {
     }
 
     @Test
+    @DisplayName("과제 대체 관계의 자기 참조와 순환은 거절한다")
+    void rejectsSupersedesCycles() {
+        BenchmarkCatalog.rejectCycles(java.util.Map.of("a", "b", "b", "c"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> BenchmarkCatalog.rejectCycles(java.util.Map.of("a", "a")))
+                .isInstanceOf(IllegalStateException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> BenchmarkCatalog.rejectCycles(java.util.Map.of("a", "b", "b", "a")))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     @DisplayName("신규 과제는 확정 TASK.md 전문과 에셋·최소 실행 계약을 갖고 내부 구현을 강제하지 않는다")
     void newBenchmarksCarryTaskAndAssets() throws Exception {
         for (Benchmark b : catalog.active()) {

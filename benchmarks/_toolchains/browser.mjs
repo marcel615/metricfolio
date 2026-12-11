@@ -1,8 +1,9 @@
 // 신규 과제(v2.0 이후)의 브라우저 관찰 검증 헬퍼. 검증 컨테이너 안에서 /work/browser.mjs로 사용된다.
 // 특정 DOM 구조·API·내부 구현을 가정하지 않고 사용자가 실제로 보는 화면과 네트워크만 관찰한다.
 import { createRequire } from 'node:module';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { createServer } from 'node:http';
+import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { extname, join, resolve } from 'node:path';
 import { sh } from './lib.mjs';
 
 const require = createRequire('/opt/pw/');
@@ -44,6 +45,12 @@ export async function openPage(browser, url, { width = 1280, height = 800, mobil
     if (u.protocol === 'data:' || u.protocol === 'blob:' || u.protocol === 'about:') return;
     seen.requests.push(r.url());
     if (!LOCAL_HOSTS.has(u.hostname)) seen.external.push(r.url());
+  });
+  page.on('requestfailed', (r) => {
+    const u = new URL(r.url());
+    if (u.protocol === 'data:' || u.protocol === 'blob:') return;
+    if (/ERR_ABORTED/.test(r.failure()?.errorText ?? '')) return; // 페이지 이동·재시도로 취소된 요청
+    seen.failed.push(`요청 실패 ${u.hostname === 'localhost' || u.hostname === '127.0.0.1' ? u.pathname : u.hostname}`);
   });
   page.on('response', (r) => {
     const u = new URL(r.url());
@@ -106,7 +113,8 @@ export async function clickNamed(page, pattern) {
   for (const role of ['button', 'tab', 'link', 'menuitem', 'switch', 'checkbox']) {
     const loc = page.getByRole(role, { name: pattern }).first();
     if (await loc.count() && await loc.isVisible().catch(() => false)) {
-      await loc.click({ timeout: 5000 }).catch(() => {});
+      // 클릭에 실패하면 눌렀다고 보고하지 않는다(눌리지 않은 컨트롤로 화면 변화를 판정하지 않기 위해).
+      try { await loc.click({ timeout: 5000 }); } catch { return false; }
       return true;
     }
   }
@@ -153,7 +161,8 @@ export async function psql(db, sql) {
 export async function userTableRows(db) {
   const tables = (await psql(db, "select tablename from pg_tables where schemaname='public' and tablename not in ('flyway_schema_history','databasechangelog','databasechangeloglock')")).split('\n').filter(Boolean);
   let rows = 0;
-  for (const t of tables) rows += Number(await psql(db, `select count(*) from "${t}"`));
+  // 제출물이 만든 테이블 이름이 셸 명령에 들어가므로 안전한 식별자만 조회한다.
+  for (const t of tables.filter((n) => /^[A-Za-z0-9_]+$/.test(n))) rows += Number(await psql(db, `select count(*) from "${t}"`));
   return { tables, rows };
 }
 
@@ -178,6 +187,32 @@ export async function largestCanvas(page) {
     if (box && box.width >= 100 && box.height >= 100 && (!best || box.width * box.height > best.width * best.height)) best = box;
   }
   return best;
+}
+
+/** 아무 입력도 없을 때 화면이 스스로 바뀌는 정도(애니메이션 기준선). 입력 반응 판정은 이 값을 넘어야 한다. */
+export async function idleDrift(page, box, waitMs = 600) {
+  const a = await clipShot(page, box);
+  await page.waitForTimeout(waitMs);
+  return diffRatio(a, await clipShot(page, box));
+}
+
+/** 빌드 결과(dist)를 정적으로 제공한다. 확장자가 있는 파일이 없으면 404를 돌려주고(누락된 에셋을 숨기지 않음) 확장자가 없는 경로만 index.html로 대체한다. */
+export function serveDist(root, port) {
+  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.wasm': 'application/wasm' };
+  const base = resolve(root);
+  const server = createServer((req, res) => {
+    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    let file = resolve(base, `.${path}`);
+    if (!file.startsWith(base)) { res.writeHead(403).end(); return; }
+    if (!existsSync(file) || statSync(file).isDirectory()) {
+      if (extname(path)) { res.writeHead(404).end(); return; }
+      file = join(base, 'index.html');
+    }
+    if (!existsSync(file)) { res.writeHead(404).end(); return; }
+    res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
+    createReadStream(file).pipe(res);
+  });
+  return new Promise((r) => server.listen(port, '127.0.0.1', () => r(server)));
 }
 
 export const clipShot = (page, box) => page.screenshot({ type: 'png', clip: { x: box.x, y: box.y, width: Math.min(box.width, 1280), height: Math.min(box.height, 800) } });

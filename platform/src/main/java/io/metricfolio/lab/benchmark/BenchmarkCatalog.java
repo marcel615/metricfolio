@@ -59,6 +59,20 @@ public class BenchmarkCatalog {
                 }
             }
         }
+        rejectCycles(successors);
+    }
+
+    /** 대체 관계(이전 id → 후속 id)에 자기 참조나 순환이 있으면 거절한다. 순환에 속한 과제는 모두 신규 실험 목록에서 사라지기 때문이다. */
+    public static void rejectCycles(Map<String, String> successors) {
+        for (String start : successors.keySet()) {
+            String cursor = successors.get(start);
+            for (int hops = 0; cursor != null && hops <= successors.size(); hops++) {
+                if (cursor.equals(start)) {
+                    throw new IllegalStateException("과제 대체 관계가 순환합니다: " + start);
+                }
+                cursor = successors.get(cursor);
+            }
+        }
     }
 
     private Benchmark read(Path dir) {

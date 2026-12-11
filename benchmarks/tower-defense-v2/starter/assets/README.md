@@ -4,7 +4,7 @@
 
 - 출처·저작자: [Kenney](https://kenney.nl/) (Kenney Vleugels, kenney.nl)
 - 라이선스: **CC0 1.0** — 저작자 표시 의무 없음. 각 팩 폴더의 `License.txt`를 원본 그대로 보존했습니다. 안내는 `LICENSE.txt`를 보세요.
-- 수정 여부: 내려받은 팩의 파일은 **수정하지 않았습니다**(압축 해제와 `kenney/<팩 id>/` 폴더 정리만). `previews/*.png`는 이 저장소에서 팩의 PNG를 한눈에 보도록 만든 목록 이미지입니다.
+- 수정 여부: 파일 내용은 **수정하지 않았습니다**. 압축 해제와 `kenney/<팩 id>/` 폴더 정리만 했고, 팩 전체가 아니라 과제에 쓸 만한 PNG·폰트·`License.txt` 등 일부만 골라 넣었습니다(원본 팩에는 더 많은 파일이 있고 `catalog.json`의 `files`가 이 폴더에 든 개수입니다). 텍스트 파일(`License.txt`, `Tilesheet.txt`)은 줄바꿈만 정규화됐을 수 있습니다. `previews/*.png`는 이 저장소에서 팩의 PNG를 한눈에 보도록 만든 목록 이미지입니다.
 - 파일 목록·개수는 `catalog.json`에 있습니다.
 
 ## 팩

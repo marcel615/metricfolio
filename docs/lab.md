@@ -121,4 +121,4 @@ pwsh -File scripts/windows/install-session-hooks.ps1 -MetricfolioHome 'C:\metric
 - `node-browser`(타워 디펜스 v2): Node 22 + Playwright Chromium. `jvm-node-browser`(3D 인테리어, 우주 탐사 v2): Java 21 + Maven + Node 22 + PostgreSQL 17 + Playwright Chromium. 검증기는 로그인 셸(`bash -lc`)로 명령을 실행하므로 도구는 기본 PATH(`/usr/local/bin`)에 연결해 둔다.
 - 신규 검증은 에이전트가 만든 내부 구조(API 경로, 함수 이름, DOM 구조)를 가정하지 않고 **빌드 결과를 실제 브라우저로 열어** 화면·네트워크·저장소만 관찰한다(`browser.mjs`). 헤드리스 환경은 SwiftShader로 WebGL을 렌더링한다.
 - 자동으로 판정할 수 없으면 실패가 아니라 `NOT_RUN`(미검증)으로 두고 이유를 남긴다(예: 저장 버튼을 이름으로 찾지 못함). `FAILED`는 관찰로 요구를 충족하지 못했음이 확인된 경우에만 쓴다.
-- 한계: 화면 변화율·색 분포 같은 관찰 기반 판정이라 시각 품질이나 사용성은 판정하지 않는다. 우주 탐사 v2의 `se2-db-file`은 스타터가 제공하는 H2 파일의 존재만 본다.
+- 한계: 화면 변화율·색 분포 같은 관찰 기반 판정이라 시각 품질이나 사용성은 판정하지 않는다. 우주 탐사 v2의 `se2-db-file`은 스타터가 제공하는 H2 파일의 존재만 본다. 화면 변화는 입력이 없을 때의 변화(애니메이션 기준선)를 넘을 때만 입력 반응으로 보며, 구분하지 못하면 `NOT_RUN`이다. 인테리어 저장은 DB 행 증가·재시작 후 유지만 보고 복원 여부(`ip-restore`)는, 우주 탐사의 행성 데이터 정확성·임무 상세는 자동 판정하지 않아 해당 요구사항은 미검증으로 남는다. 오류·외부 요청은 조작을 마친 뒤 판정한다.
