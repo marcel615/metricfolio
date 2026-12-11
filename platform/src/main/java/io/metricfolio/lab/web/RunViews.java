@@ -7,6 +7,7 @@ import io.metricfolio.lab.store.LabStore;
 import io.metricfolio.lab.store.Records.Collection;
 import io.metricfolio.lab.store.Records.Review;
 import io.metricfolio.lab.store.Records.Run;
+import io.metricfolio.lab.store.Records.UserCodeEvaluation;
 import io.metricfolio.lab.store.Records.UserEvaluation;
 import io.metricfolio.lab.store.Records.Validation;
 import io.metricfolio.lab.support.Json;
@@ -46,6 +47,7 @@ public class RunViews {
         // 재수집 전 수집본의 검증이 아직 실행 중이면 진행 표시는 유지한다.
         boolean validating = store.latestValidation(run.id()).map(x -> "RUNNING".equals(x.status())).orElse(false);
         List<UserEvaluation> evaluations = store.userEvaluations(run.id());
+        List<UserCodeEvaluation> codeEvaluations = store.userCodeEvaluations(run.id());
         return new RunView(run,
                 store.experiment(run.experimentId()).orElseThrow(),
                 store.group(run.groupId()),
@@ -62,6 +64,9 @@ public class RunViews {
                 evaluations.isEmpty() ? null : evaluations.get(0),
                 evaluations,
                 previews.state(run.id()).orElse(null),
-                validating);
+                validating,
+                codeEvaluations.isEmpty() ? null : codeEvaluations.get(0),
+                codeEvaluations,
+                store.groupCount(run.experimentId()) == 1);
     }
 }

@@ -74,11 +74,13 @@ class LabFlowTest {
     void fullUserFlow() throws Exception {
         assertThat(catalog.all()).extracting(b -> b.id()).containsExactly("traffic-sim", "tower-defense", "space-explorer");
 
-        mvc.perform(post("/experiments").param("name", "E2E").param("benchmarks", "tower-defense", "traffic-sim")
-                .param("groupLabel", "A", "B").param("groupAgent", "claude-code", "codex").param("groupModel", "claude-x", "gpt-x")
-                .param("groupEffort", "high", "medium").param("groupWorkflow", "Hansam", "").param("groupWorkflowVersion", "2.0", "")
-                .param("groupInstructions", "", "")).andExpect(status().is3xxRedirection());
+        // 신규 실험은 하나의 실행 조건을 가지며 모든 벤치마크를 포함한다. 두 번째 조건은 기존 복수 비교군 실험을 흉내 내 직접 추가한다.
+        mvc.perform(post("/experiments").param("name", "E2E").param("agent", "claude-code").param("model", "claude-x")
+                .param("effort", "high")).andExpect(status().is3xxRedirection());
         long experimentId = store.experiments().get(0).id();
+        assertThat(store.experimentBenchmarks(experimentId)).containsExactlyInAnyOrder("traffic-sim", "tower-defense", "space-explorer");
+        assertThat(store.groups(experimentId)).hasSize(1);
+        store.createGroup(experimentId, "B", "codex", "gpt-x", "medium", null, null, null);
         var groups = store.groups(experimentId);
         long groupA = groups.get(0).id();
         long groupB = groups.get(1).id();
@@ -102,8 +104,8 @@ class LabFlowTest {
         assertThat(Files.readString(wsA.resolve("src/core/index.ts"))).isEqualTo(Files.readString(wsB.resolve("src/core/index.ts")));
         assertThat(wsA.resolve(".claude/settings.json")).exists();
         assertThat(wsB.resolve(".claude/settings.json")).doesNotExist();
-        // 미준비 벤치마크는 거부
-        mvc.perform(post("/experiments/" + experimentId + "/runs").param("groupId", "" + groupA).param("benchmarkId", "space-explorer"))
+        // 실험에 속하지 않은 벤치마크는 거부
+        mvc.perform(post("/experiments/" + experimentId + "/runs").param("groupId", "" + groupA).param("benchmarkId", "unknown-benchmark"))
                 .andExpect(status().isBadRequest());
 
         useLegacyCollection(a1);
@@ -179,8 +181,9 @@ class LabFlowTest {
         mvc.perform(get("/compare").param("benchmark", "tower-defense").param("left", "" + a1.id()).param("right", "" + b1.id()))
                 .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("미수집")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("gpt-review")));
+        // 과제를 바꿔도 선택한 실험·회차는 유지하고, 대응 실행이 없으면 다른 실행을 고르지 않고 없음으로 표시한다.
         mvc.perform(get("/compare").param("benchmark", "traffic-sim").param("left", "" + a1.id()).param("right", "" + b1.id()))
-                .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("같은 과제의 실행만")));
+                .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("이 과제의 실행 없음")));
         mvc.perform(get("/")).andExpect(status().isOk());
         mvc.perform(get("/experiments/" + experimentId)).andExpect(status().isOk());
         mvc.perform(get("/benchmarks/traffic-sim")).andExpect(status().isOk());

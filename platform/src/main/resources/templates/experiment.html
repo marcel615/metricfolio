@@ -5,19 +5,26 @@
 <header th:replace="~{layout :: nav('experiments')}"></header>
 <main>
   <div th:replace="~{layout :: flash}"></div>
-  <h1 th:text="${experiment.name()}"></h1>
+  <div class="row-between">
+    <h1 th:text="${experiment.name()}"></h1>
+    <span>
+      <a class="btn small" th:href="@{/experiments/{id}/edit(id=${experiment.id()})}">정보 수정</a>
+      <a class="btn small danger" th:href="@{/experiments/{id}/delete(id=${experiment.id()})}">실험 삭제</a>
+    </span>
+  </div>
   <p class="muted" th:text="${experiment.description()}"></p>
 
   <section class="card">
-    <h2>비교군</h2>
+    <h2>실행 조건</h2>
     <table>
-      <thead><tr><th>비교군</th><th>에이전트</th><th>모델</th><th>추론 강도</th><th>워크플로우</th><th>지침</th></tr></thead>
+      <thead><tr><th th:if="${multiGroup}">비교군</th><th>에이전트</th><th>모델</th><th>추론 강도</th><th th:if="${multiGroup}">워크플로우</th><th th:if="${multiGroup}">지침</th></tr></thead>
       <tbody>
       <tr th:each="g : ${groups}">
-        <td><strong th:text="${g.label()}"></strong></td><td th:text="${g.agentName()}"></td><td th:text="${g.model()}"></td>
+        <td th:if="${multiGroup}"><strong th:text="${g.label()}"></strong></td>
+        <td th:text="${g.agentName()}"></td><td th:text="${g.model()}"></td>
         <td th:text="${g.reasoningEffort()} ?: '—'"></td>
-        <td th:text="(${g.workflow()} ?: '—') + (${g.workflowVersion()} != null ? ' ' + ${g.workflowVersion()} : '')"></td>
-        <td th:text="${g.instructions()} ?: '—'"></td>
+        <td th:if="${multiGroup}" th:text="(${g.workflow()} ?: '—') + (${g.workflowVersion()} != null ? ' ' + ${g.workflowVersion()} : '')"></td>
+        <td th:if="${multiGroup}" th:text="${g.instructions()} ?: '—'"></td>
       </tr>
       </tbody>
     </table>
@@ -25,27 +32,30 @@
 
   <section>
     <h2>과제별 실행</h2>
-    <p class="small muted">각 칸에서 새 실행을 준비하면 비교군·과제·반복 회차별 독립 작업 공간이 만들어집니다. 기존 실행은 덮어쓰지 않습니다. 모든 과제를 동시에 수행할 필요는 없습니다.</p>
-    <table class="matrix">
-      <thead><tr><th>비교군 \ 과제</th><th th:each="b : ${benchmarks}"><a th:href="@{/compare(benchmark=${b.id()})}" th:text="${b.title()}"></a></th></tr></thead>
-      <tbody>
-      <tr th:each="g : ${groups}">
-        <th th:text="${g.label()}"></th>
-        <td th:each="b : ${benchmarks}">
-          <ul class="runs">
-            <li th:each="v : ${cells[g.id() + '|' + b.id()]}" th:if="${cells[g.id() + '|' + b.id()] != null}">
-              <a th:href="@{/runs/{id}(id=${v.run().id()})}" th:text="'#' + ${v.run().attempt()}"></a>
-              <span th:replace="~{layout :: chip(${v.run().status()})}"></span>
-            </li>
-          </ul>
-          <form method="post" th:action="@{/experiments/{id}/runs(id=${experiment.id()})}">
-            <input type="hidden" name="groupId" th:value="${g.id()}"><input type="hidden" name="benchmarkId" th:value="${b.id()}">
-            <button class="btn small" type="submit">새 실행 준비</button>
-          </form>
-        </td>
-      </tr>
-      </tbody>
-    </table>
+    <p class="small muted">과제마다 새 실행을 준비하면 # 회차별 독립 작업 공간이 만들어집니다. 기존 실행은 덮어쓰지 않으며 모든 과제를 수행할 필요는 없습니다.</p>
+    <div class="card" th:each="b : ${benchmarks}">
+      <h3><a th:href="@{/compare(benchmark=${b.id()})}" th:text="${b.title()}"></a></h3>
+      <div th:each="g : ${groups}" th:with="list=${cells[g.id() + '|' + b.id()]}">
+        <h4 th:if="${multiGroup}" th:text="${g.label()}"></h4>
+        <p class="small muted" th:if="${list == null}">아직 실행이 없습니다.</p>
+        <table class="compact" th:if="${list != null}">
+          <tbody>
+          <tr th:each="v : ${list}">
+            <td><a th:href="@{/runs/{id}(id=${v.run().id()})}" th:text="'#' + ${v.run().attempt()}"></a></td>
+            <td><span th:replace="~{layout :: chip(${v.run().status()})}"></span></td>
+            <td class="actions">
+              <a class="btn small" th:href="@{/runs/{id}/reset(id=${v.run().id()})}">초기화</a>
+              <a class="btn small danger" th:href="@{/runs/{id}/delete(id=${v.run().id()})}">삭제</a>
+            </td>
+          </tr>
+          </tbody>
+        </table>
+        <form method="post" th:action="@{/experiments/{id}/runs(id=${experiment.id()})}">
+          <input type="hidden" name="groupId" th:value="${g.id()}"><input type="hidden" name="benchmarkId" th:value="${b.id()}">
+          <button class="btn small" type="submit">새 실행 준비</button>
+        </form>
+      </div>
+    </div>
   </section>
 </main>
 </body>

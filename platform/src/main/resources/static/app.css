@@ -154,3 +154,12 @@ main:has(.versus) .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .preview iframe { height: 480px; }
   table { display: block; overflow-x: auto; }
 }
+
+/* 삭제·초기화 등 되돌릴 수 없는 작업 */
+.btn.danger { border-color: var(--bad); color: var(--bad); }
+.btn.danger:hover { background: var(--bad-bg); }
+.danger-zone { border-color: var(--bad); }
+.flash.warn { background: var(--warn-bg); color: var(--warn); }
+.hidden-copy { display: none; }
+details.optional { margin-top: 1rem; }
+td.actions { text-align: right; white-space: nowrap; }

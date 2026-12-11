@@ -25,7 +25,12 @@ public final class Records {
 
     public record Run(long id, long experimentId, long groupId, String benchmarkId, String benchmarkVersion, String benchmarkHash,
             int attempt, String status, String workspaceDir, String blindId, Instant createdAt, Instant submittedAt,
-            String sessionMarker, Instant sessionCutoff) {
+            String sessionMarker, Instant sessionCutoff, Instant resetAt) {
+
+        /** 이 시각 이후에 시작한 에이전트 세션만 이 실행에 연결할 수 있다(초기화한 실행은 초기화 시각). */
+        public Instant sessionBaseline() {
+            return resetAt != null ? resetAt : createdAt;
+        }
     }
 
     public record RunEvent(long id, long runId, Instant at, String type, String detail) {
@@ -48,5 +53,20 @@ public final class Records {
 
     public record UserEvaluation(long id, long runId, Instant createdAt, int visual, int usability, int interaction, int stability,
             int satisfaction, String comment) {
+    }
+
+    public record UserCodeEvaluation(long id, long runId, Long collectionId, Instant createdAt, int architecture,
+            int separationOfConcerns, int conventions, int maintainability, int testQuality, String comment) {
+
+        public int score(String key) {
+            return switch (key) {
+                case "architecture" -> architecture;
+                case "separationOfConcerns" -> separationOfConcerns;
+                case "conventions" -> conventions;
+                case "maintainability" -> maintainability;
+                case "testQuality" -> testQuality;
+                default -> throw new IllegalArgumentException(key);
+            };
+        }
     }
 }

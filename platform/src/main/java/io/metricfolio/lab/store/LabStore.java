@@ -7,6 +7,7 @@ import io.metricfolio.lab.store.Records.Group;
 import io.metricfolio.lab.store.Records.Review;
 import io.metricfolio.lab.store.Records.Run;
 import io.metricfolio.lab.store.Records.RunEvent;
+import io.metricfolio.lab.store.Records.UserCodeEvaluation;
 import io.metricfolio.lab.store.Records.UserEvaluation;
 import io.metricfolio.lab.store.Records.Validation;
 import java.sql.ResultSet;
@@ -72,6 +73,10 @@ public class LabStore {
         return jdbc.sql("select * from experiment where id = ?").param(id).query(EXPERIMENT).optional();
     }
 
+    public void updateExperiment(long id, String name, String description) {
+        jdbc.sql("update experiment set name = ?, description = ? where id = ?").param(name).param(description).param(id).update();
+    }
+
     public List<String> experimentBenchmarks(long experimentId) {
         return jdbc.sql("select benchmark_id from experiment_benchmark where experiment_id = ? order by benchmark_id").param(experimentId)
                 .query(String.class).list();
@@ -93,6 +98,11 @@ public class LabStore {
         return jdbc.sql("select * from comparison_group where experiment_id = ? order by id").param(experimentId).query(GROUP).list();
     }
 
+    public void updateGroup(long id, String label, String agent, String model, String effort) {
+        jdbc.sql("update comparison_group set label = ?, agent = ?, model = ?, reasoning_effort = ? where id = ?")
+                .param(label).param(agent).param(model).param(effort).param(id).update();
+    }
+
     public Group group(long id) {
         return jdbc.sql("select * from comparison_group where id = ?").param(id).query(GROUP).single();
     }
@@ -102,7 +112,7 @@ public class LabStore {
     private static final RowMapper<Run> RUN = (rs, i) -> new Run(rs.getLong("id"), rs.getLong("experiment_id"), rs.getLong("group_id"),
             rs.getString("benchmark_id"), rs.getString("benchmark_version"), rs.getString("benchmark_hash"), rs.getInt("attempt"),
             rs.getString("status"), rs.getString("workspace_dir"), rs.getString("blind_id"), instant(rs, "created_at"),
-            instant(rs, "submitted_at"), rs.getString("session_marker"), instant(rs, "session_cutoff"));
+            instant(rs, "submitted_at"), rs.getString("session_marker"), instant(rs, "session_cutoff"), instant(rs, "reset_at"));
 
     public long createRun(long experimentId, long groupId, String benchmarkId, String version, String hash, int attempt, String status,
             String workspaceDir, String blindId) {
@@ -176,12 +186,56 @@ public class LabStore {
         return jdbc.sql("select workspace_dir from run where id <> ?").param(runId).query(String.class).list();
     }
 
+    /** 비교·탐색 대상 실행. 삭제 중이거나 삭제에 실패한 실행은 제외한다. */
     public List<Run> runsForBenchmark(String benchmarkId) {
-        return jdbc.sql("select * from run where benchmark_id = ? order by created_at desc, id desc").param(benchmarkId).query(RUN).list();
+        return jdbc.sql("select * from run where benchmark_id = ? and status not in ('DELETING', 'DELETE_FAILED')"
+                + " order by created_at desc, id desc").param(benchmarkId).query(RUN).list();
     }
 
-    public List<Run> recentRuns(int limit) {
-        return jdbc.sql("select * from run order by created_at desc, id desc limit ?").param(limit).query(RUN).list();
+    /** 실험·비교군·회차·과제로 실행을 찾는다(과제 전환 시 비교 대상 유지). */
+    public Optional<Run> runByKey(long experimentId, long groupId, int attempt, String benchmarkId) {
+        return jdbc.sql("select * from run where experiment_id = ? and group_id = ? and attempt = ? and benchmark_id = ?"
+                + " and status not in ('DELETING', 'DELETE_FAILED')")
+                .param(experimentId).param(groupId).param(attempt).param(benchmarkId).query(RUN).optional();
+    }
+
+    public int groupCount(long experimentId) {
+        return jdbc.sql("select count(*) from comparison_group where experiment_id = ?").param(experimentId).query(Integer.class).single();
+    }
+
+    /** 다른 전이(삭제·초기화)와 겹치지 않도록 상태를 조건부로 바꾼다. */
+    public boolean transitionRun(long id, String status, java.util.Collection<String> allowedFrom) {
+        String in = allowedFrom.stream().map(x -> "'" + x.replace("'", "") + "'").collect(java.util.stream.Collectors.joining(","));
+        return jdbc.sql("update run set status = ? where id = ? and status in (" + in + ")").param(status).param(id).update() == 1;
+    }
+
+    public boolean validationRunning(long runId) {
+        return jdbc.sql("select count(*) from validation where run_id = ? and status = 'RUNNING'").param(runId)
+                .query(Integer.class).single() > 0;
+    }
+
+    /** 실행에 귀속된 DB 기록을 모두 지운다(실행 행은 유지). 원본 에이전트 로그와 세션 이벤트는 DB 밖이라 영향이 없다. */
+    public void deleteRunRecords(long runId) {
+        for (String table : List.of("user_code_evaluation", "user_evaluation", "ai_review", "validation", "collection", "run_event")) {
+            jdbc.sql("delete from " + table + " where run_id = ?").param(runId).update();
+        }
+        jdbc.sql("delete from run_agent_session where run_id = ?").param(runId).update();
+    }
+
+    public void deleteRun(long runId) {
+        deleteRunRecords(runId);
+        jdbc.sql("delete from collected_agent_session where run_id = ?").param(runId).update();
+        jdbc.sql("delete from run where id = ?").param(runId).update();
+    }
+
+    public void deleteExperiment(long experimentId) {
+        jdbc.sql("delete from experiment where id = ?").param(experimentId).update();
+    }
+
+    /** 초기화: 수집 구간 기준을 새로 잡고 제출·수집 상태를 준비 상태로 되돌린다. */
+    public void markReset(long runId, Instant at) {
+        jdbc.sql("update run set status = 'PREPARED', submitted_at = null, session_cutoff = null, reset_at = ? where id = ?")
+                .param(ts(at)).param(runId).update();
     }
 
     public void updateRunStatus(long id, String status) {
@@ -301,6 +355,24 @@ public class LabStore {
     public long createUserEvaluation(long runId, int visual, int usability, int interaction, int stability, int satisfaction, String comment) {
         return insert("insert into user_evaluation (run_id, created_at, visual, usability, interaction, stability, satisfaction, comment)"
                 + " values (?, ?, ?, ?, ?, ?, ?, ?)", runId, ts(Instant.now()), visual, usability, interaction, stability, satisfaction, comment);
+    }
+
+    // ---------- user code evaluations ----------
+
+    private static final RowMapper<UserCodeEvaluation> USER_CODE_EVAL = (rs, i) -> new UserCodeEvaluation(rs.getLong("id"),
+            rs.getLong("run_id"), (Long) rs.getObject("collection_id"), instant(rs, "created_at"), rs.getInt("architecture"),
+            rs.getInt("separation_of_concerns"), rs.getInt("conventions"), rs.getInt("maintainability"), rs.getInt("test_quality"),
+            rs.getString("comment"));
+
+    public long createUserCodeEvaluation(long runId, Long collectionId, int architecture, int separation, int conventions,
+            int maintainability, int testQuality, String comment) {
+        return insert("insert into user_code_evaluation (run_id, collection_id, created_at, architecture, separation_of_concerns,"
+                + " conventions, maintainability, test_quality, comment) values (?, ?, ?, ?, ?, ?, ?, ?, ?)", runId, collectionId,
+                ts(Instant.now()), architecture, separation, conventions, maintainability, testQuality, comment);
+    }
+
+    public List<UserCodeEvaluation> userCodeEvaluations(long runId) {
+        return jdbc.sql("select * from user_code_evaluation where run_id = ? order by id desc").param(runId).query(USER_CODE_EVAL).list();
     }
 
     public List<UserEvaluation> userEvaluations(long runId) {
