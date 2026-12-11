@@ -1,0 +1,499 @@
+{
+  "schema": "metricfolio.assets.interior-planner.v1",
+  "license": "CC0-1.0",
+  "source": "https://polyhaven.com/",
+  "models": [
+    {
+      "id": "GothicBed_01",
+      "name": "Gothic Bed 01",
+      "authors": [
+        "Kirill Sannikov"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/GothicBed_01",
+      "gltf": "models/GothicBed_01/GothicBed_01_1k.gltf",
+      "textures": [
+        "textures/GothicBed_01_arm_1k.jpg",
+        "textures/GothicBed_01_diff_1k.jpg",
+        "textures/GothicBed_01_nor_gl_1k.jpg"
+      ],
+      "kind": "bed",
+      "categories": [
+        "furniture",
+        "bed"
+      ],
+      "sizeMeters": {
+        "width": 1.494,
+        "height": 1.534,
+        "depth": 2.04
+      },
+      "triangles": 18745,
+      "preview": "previews/GothicBed_01.png"
+    },
+    {
+      "id": "desk_lamp_arm_01",
+      "name": "Desk Lamp Arm 01",
+      "authors": [
+        "Kuutti Siitonen",
+        "Yann Kervran"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/desk_lamp_arm_01",
+      "gltf": "models/desk_lamp_arm_01/desk_lamp_arm_01_1k.gltf",
+      "textures": [
+        "textures/desk_lamp_arm_01_arm_1k.jpg",
+        "textures/desk_lamp_arm_01_diff_1k.jpg",
+        "textures/desk_lamp_arm_01_nor_gl_1k.jpg"
+      ],
+      "kind": "lighting",
+      "categories": [
+        "lighting",
+        "rigged"
+      ],
+      "sizeMeters": {
+        "width": 0.202,
+        "height": 0.893,
+        "depth": 0.614
+      },
+      "triangles": 24102,
+      "preview": "previews/desk_lamp_arm_01.png"
+    },
+    {
+      "id": "metal_office_desk",
+      "name": "Metal Office Desk",
+      "authors": [
+        "Ulan Cabanilla"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/metal_office_desk",
+      "gltf": "models/metal_office_desk/metal_office_desk_1k.gltf",
+      "textures": [
+        "textures/metal_office_desk_arm_1k.jpg",
+        "textures/metal_office_desk_diff_1k.jpg",
+        "textures/metal_office_desk_nor_gl_1k.jpg"
+      ],
+      "kind": "table",
+      "categories": [
+        "furniture",
+        "table",
+        "office"
+      ],
+      "sizeMeters": {
+        "width": 2,
+        "height": 0.788,
+        "depth": 0.947
+      },
+      "triangles": 6898,
+      "preview": "previews/metal_office_desk.png"
+    },
+    {
+      "id": "mid_century_lounge_chair",
+      "name": "Mid Century Lounge Chair",
+      "authors": [
+        "Kuutti Siitonen"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/mid_century_lounge_chair",
+      "gltf": "models/mid_century_lounge_chair/mid_century_lounge_chair_1k.gltf",
+      "textures": [
+        "textures/mid_century_lounge_chair_arm_1k.jpg",
+        "textures/mid_century_lounge_chair_diff_1k.jpg",
+        "textures/mid_century_lounge_chair_nor_gl_1k.jpg"
+      ],
+      "kind": "seating",
+      "categories": [
+        "furniture",
+        "seating"
+      ],
+      "sizeMeters": {
+        "width": 1.009,
+        "height": 1.169,
+        "depth": 1.19
+      },
+      "triangles": 6148,
+      "preview": "previews/mid_century_lounge_chair.png"
+    },
+    {
+      "id": "modern_arm_chair_01",
+      "name": "Modern Arm Chair 01",
+      "authors": [
+        "Vibrant Nordic"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/modern_arm_chair_01",
+      "gltf": "models/modern_arm_chair_01/modern_arm_chair_01_1k.gltf",
+      "textures": [
+        "textures/modern_arm_chair_01_legs_arm_1k.jpg",
+        "textures/modern_arm_chair_01_legs_diff_1k.jpg",
+        "textures/modern_arm_chair_01_legs_nor_gl_1k.jpg",
+        "textures/modern_arm_chair_01_pillow_arm_1k.jpg",
+        "textures/modern_arm_chair_01_pillow_diff_1k.jpg",
+        "textures/modern_arm_chair_01_pillow_nor_gl_1k.jpg"
+      ],
+      "kind": "seating",
+      "categories": [
+        "furniture",
+        "seating",
+        "office"
+      ],
+      "sizeMeters": {
+        "width": 0.82,
+        "height": 1.023,
+        "depth": 0.987
+      },
+      "triangles": 8916,
+      "preview": "previews/modern_arm_chair_01.png"
+    },
+    {
+      "id": "modern_ceiling_lamp_01",
+      "name": "Modern Ceiling Lamp 01",
+      "authors": [
+        "James Ray Cock"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/modern_ceiling_lamp_01",
+      "gltf": "models/modern_ceiling_lamp_01/modern_ceiling_lamp_01_1k.gltf",
+      "textures": [
+        "textures/modern_ceiling_lamp_01_arm_1k.jpg",
+        "textures/modern_ceiling_lamp_01_diff_1k.jpg",
+        "textures/modern_ceiling_lamp_01_nor_gl_1k.jpg"
+      ],
+      "kind": "lighting",
+      "categories": [
+        "lighting"
+      ],
+      "sizeMeters": {
+        "width": 0.432,
+        "height": 0.952,
+        "depth": 0.432
+      },
+      "triangles": 5602,
+      "preview": "previews/modern_ceiling_lamp_01.png"
+    },
+    {
+      "id": "painted_wooden_cabinet",
+      "name": "Painted Wooden Cabinet",
+      "authors": [
+        "Kirill Sannikov"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/painted_wooden_cabinet",
+      "gltf": "models/painted_wooden_cabinet/painted_wooden_cabinet_1k.gltf",
+      "textures": [
+        "textures/painted_wooden_cabinet_arm_1k.jpg",
+        "textures/painted_wooden_cabinet_diff_1k.jpg",
+        "textures/painted_wooden_cabinet_nor_gl_1k.jpg"
+      ],
+      "kind": "storage",
+      "categories": [
+        "furniture",
+        "shelves"
+      ],
+      "sizeMeters": {
+        "width": 1.195,
+        "height": 1.182,
+        "depth": 0.617
+      },
+      "triangles": 2227,
+      "preview": "previews/painted_wooden_cabinet.png"
+    },
+    {
+      "id": "sofa_02",
+      "name": "Sofa 02",
+      "authors": [
+        "Kirill Sannikov"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/sofa_02",
+      "gltf": "models/sofa_02/sofa_02_1k.gltf",
+      "textures": [
+        "textures/sofa_02_arm_1k.jpg",
+        "textures/sofa_02_diff_1k.jpg",
+        "textures/sofa_02_nor_gl_1k.jpg"
+      ],
+      "kind": "seating",
+      "categories": [
+        "furniture",
+        "seating"
+      ],
+      "sizeMeters": {
+        "width": 1.807,
+        "height": 0.709,
+        "depth": 0.818
+      },
+      "triangles": 2728,
+      "preview": "previews/sofa_02.png"
+    },
+    {
+      "id": "sofa_03",
+      "name": "Sofa 03",
+      "authors": [
+        "Fran Calvente"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/sofa_03",
+      "gltf": "models/sofa_03/sofa_03_1k.gltf",
+      "textures": [
+        "textures/sofa_03_diff_1k.jpg",
+        "textures/sofa_03_diff_1k.jpg",
+        "textures/sofa_03_nor_gl_1k.jpg",
+        "textures/sofa_03_rough_1k.jpg"
+      ],
+      "kind": "seating",
+      "categories": [
+        "furniture",
+        "seating"
+      ],
+      "sizeMeters": {
+        "width": 2.731,
+        "height": 1.118,
+        "depth": 0.925
+      },
+      "triangles": 8004,
+      "preview": "previews/sofa_03.png"
+    },
+    {
+      "id": "wicker_basket_01",
+      "name": "Wicker Basket 01",
+      "authors": [
+        "Kuutti Siitonen"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/wicker_basket_01",
+      "gltf": "models/wicker_basket_01/wicker_basket_01_1k.gltf",
+      "textures": [
+        "textures/wicker_basket_01_arm_1k.jpg",
+        "textures/wicker_basket_01_diff_1k.jpg",
+        "textures/wicker_basket_01_nor_gl_1k.jpg"
+      ],
+      "kind": "decor",
+      "categories": [
+        "containers",
+        "decorative"
+      ],
+      "sizeMeters": {
+        "width": 0.383,
+        "height": 0.117,
+        "depth": 0.295
+      },
+      "triangles": 22276,
+      "preview": "previews/wicker_basket_01.png"
+    },
+    {
+      "id": "wooden_display_shelves_01",
+      "name": "Wooden Display Shelves 01",
+      "authors": [
+        "James Ray Cock"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/wooden_display_shelves_01",
+      "gltf": "models/wooden_display_shelves_01/wooden_display_shelves_01_1k.gltf",
+      "textures": [
+        "textures/wooden_display_shelves_01_arm_1k.jpg",
+        "textures/wooden_display_shelves_01_diff_1k.jpg",
+        "textures/wooden_display_shelves_01_nor_gl_1k.jpg"
+      ],
+      "kind": "storage",
+      "categories": [
+        "furniture",
+        "shelves"
+      ],
+      "sizeMeters": {
+        "width": 0.372,
+        "height": 1.556,
+        "depth": 1.078
+      },
+      "triangles": 3174,
+      "preview": "previews/wooden_display_shelves_01.png"
+    },
+    {
+      "id": "wooden_table_02",
+      "name": "Wooden Table 02",
+      "authors": [
+        "Serhii Khromov"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/wooden_table_02",
+      "gltf": "models/wooden_table_02/wooden_table_02_1k.gltf",
+      "textures": [
+        "textures/wooden_table_02_arm_1k.jpg",
+        "textures/wooden_table_02_diff_1k.jpg",
+        "textures/wooden_table_02_nor_gl_1k.jpg"
+      ],
+      "kind": "table",
+      "categories": [
+        "furniture",
+        "table"
+      ],
+      "sizeMeters": {
+        "width": 1.134,
+        "height": 0.8,
+        "depth": 0.706
+      },
+      "triangles": 196,
+      "preview": "previews/wooden_table_02.png"
+    }
+  ],
+  "materials": [
+    {
+      "id": "diagonal_parquet",
+      "name": "Diagonal Parquet",
+      "authors": [
+        "Jenelle van Heerden",
+        "Sergej Majboroda"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/diagonal_parquet",
+      "gltf": "materials/diagonal_parquet/diagonal_parquet_1k.gltf",
+      "textures": [
+        "textures/diagonal_parquet_arm_1k.jpg",
+        "textures/diagonal_parquet_diff_1k.jpg",
+        "textures/diagonal_parquet_nor_gl_1k.jpg"
+      ],
+      "surface": "floor",
+      "tileSizeMeters": [
+        2.36,
+        2.36
+      ],
+      "preview": "previews/diagonal_parquet.png",
+      "note": "gltf는 재질 미리보기용 구(sphere) 메시다. 장면에는 textures의 diff(색)·nor_gl(법선)·arm(AO/거칠기/금속성) 맵을 사용한다. tileSizeMeters는 텍스처 1회 반복이 덮는 실제 크기다."
+    },
+    {
+      "id": "floor_tiles_06",
+      "name": "Floor Tiles 06",
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/floor_tiles_06",
+      "gltf": "materials/floor_tiles_06/floor_tiles_06_1k.gltf",
+      "textures": [
+        "textures/floor_tiles_06_diff_1k.jpg",
+        "textures/floor_tiles_06_nor_gl_1k.jpg",
+        "textures/floor_tiles_06_rough_1k.jpg"
+      ],
+      "surface": "floor",
+      "tileSizeMeters": [
+        3.0,
+        3.0
+      ],
+      "preview": "previews/floor_tiles_06.png",
+      "note": "gltf는 재질 미리보기용 구(sphere) 메시다. 장면에는 textures의 diff(색)·nor_gl(법선)·arm(AO/거칠기/금속성) 맵을 사용한다. tileSizeMeters는 텍스처 1회 반복이 덮는 실제 크기다."
+    },
+    {
+      "id": "herringbone_parquet",
+      "name": "Herringbone Parquet",
+      "authors": [
+        "Jenelle van Heerden",
+        "Sergej Majboroda"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/herringbone_parquet",
+      "gltf": "materials/herringbone_parquet/herringbone_parquet_1k.gltf",
+      "textures": [
+        "textures/herringbone_parquet_arm_1k.jpg",
+        "textures/herringbone_parquet_diff_1k.jpg",
+        "textures/herringbone_parquet_nor_gl_1k.jpg"
+      ],
+      "surface": "floor",
+      "tileSizeMeters": [
+        3.4,
+        3.4
+      ],
+      "preview": "previews/herringbone_parquet.png",
+      "note": "gltf는 재질 미리보기용 구(sphere) 메시다. 장면에는 textures의 diff(색)·nor_gl(법선)·arm(AO/거칠기/금속성) 맵을 사용한다. tileSizeMeters는 텍스처 1회 반복이 덮는 실제 크기다."
+    },
+    {
+      "id": "marble_01",
+      "name": "Marble 01",
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/marble_01",
+      "gltf": "materials/marble_01/marble_01_1k.gltf",
+      "textures": [
+        "textures/marble_01_diff_1k.jpg",
+        "textures/marble_01_nor_gl_1k.jpg",
+        "textures/marble_01_rough_1k.jpg"
+      ],
+      "surface": "floor/wall",
+      "tileSizeMeters": [
+        1.5,
+        1.5
+      ],
+      "preview": "previews/marble_01.png",
+      "note": "gltf는 재질 미리보기용 구(sphere) 메시다. 장면에는 textures의 diff(색)·nor_gl(법선)·arm(AO/거칠기/금속성) 맵을 사용한다. tileSizeMeters는 텍스처 1회 반복이 덮는 실제 크기다."
+    },
+    {
+      "id": "painted_concrete_02",
+      "name": "Painted Concrete 02",
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/painted_concrete_02",
+      "gltf": "materials/painted_concrete_02/painted_concrete_02_1k.gltf",
+      "textures": [
+        "textures/painted_concrete_02_arm_1k.jpg",
+        "textures/painted_concrete_02_diff_1k.jpg",
+        "textures/painted_concrete_02_nor_gl_1k.jpg"
+      ],
+      "surface": "floor/wall",
+      "tileSizeMeters": [
+        4.0,
+        4.0
+      ],
+      "preview": "previews/painted_concrete_02.png",
+      "note": "gltf는 재질 미리보기용 구(sphere) 메시다. 장면에는 textures의 diff(색)·nor_gl(법선)·arm(AO/거칠기/금속성) 맵을 사용한다. tileSizeMeters는 텍스처 1회 반복이 덮는 실제 크기다."
+    },
+    {
+      "id": "painted_plaster_wall",
+      "name": "Painted Plaster Wall",
+      "authors": [
+        "Amal Kumar"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/painted_plaster_wall",
+      "gltf": "materials/painted_plaster_wall/painted_plaster_wall_1k.gltf",
+      "textures": [
+        "textures/painted_plaster_wall_arm_1k.jpg",
+        "textures/painted_plaster_wall_diff_1k.jpg",
+        "textures/painted_plaster_wall_nor_gl_1k.jpg"
+      ],
+      "surface": "wall",
+      "tileSizeMeters": [
+        2.0,
+        2.0
+      ],
+      "preview": "previews/painted_plaster_wall.png",
+      "note": "gltf는 재질 미리보기용 구(sphere) 메시다. 장면에는 textures의 diff(색)·nor_gl(법선)·arm(AO/거칠기/금속성) 맵을 사용한다. tileSizeMeters는 텍스처 1회 반복이 덮는 실제 크기다."
+    },
+    {
+      "id": "white_plaster_02",
+      "name": "White Plaster 02",
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/white_plaster_02",
+      "gltf": "materials/white_plaster_02/white_plaster_02_1k.gltf",
+      "textures": [
+        "textures/white_plaster_02_diff_1k.jpg",
+        "textures/white_plaster_02_nor_gl_1k.jpg",
+        "textures/white_plaster_02_rough_1k.jpg"
+      ],
+      "surface": "wall",
+      "tileSizeMeters": [
+        1.0,
+        1.0
+      ],
+      "preview": "previews/white_plaster_02.png",
+      "note": "gltf는 재질 미리보기용 구(sphere) 메시다. 장면에는 textures의 diff(색)·nor_gl(법선)·arm(AO/거칠기/금속성) 맵을 사용한다. tileSizeMeters는 텍스처 1회 반복이 덮는 실제 크기다."
+    },
+    {
+      "id": "wood_floor",
+      "name": "Wood Floor",
+      "authors": [
+        "Dimitrios Savva"
+      ],
+      "sourceUrl": "https://polyhaven.com/a/wood_floor",
+      "gltf": "materials/wood_floor/wood_floor_1k.gltf",
+      "textures": [
+        "textures/wood_floor_arm_1k.jpg",
+        "textures/wood_floor_diff_1k.jpg",
+        "textures/wood_floor_nor_gl_1k.jpg"
+      ],
+      "surface": "floor",
+      "tileSizeMeters": [
+        1.7,
+        1.7
+      ],
+      "preview": "previews/wood_floor.png",
+      "note": "gltf는 재질 미리보기용 구(sphere) 메시다. 장면에는 textures의 diff(색)·nor_gl(법선)·arm(AO/거칠기/금속성) 맵을 사용한다. tileSizeMeters는 텍스처 1회 반복이 덮는 실제 크기다."
+    }
+  ],
+  "coordinateSystem": "glTF 표준(미터, +Y가 위). sizeMeters는 Three.js로 로딩해 측정한 경계 상자 크기.",
+  "loadVerification": "Three.js 0.187 GLTFLoader로 headless Chromium(WebGL)에서 20개 에셋을 모두 오류 없이 로딩·렌더링해 확인함"
+}

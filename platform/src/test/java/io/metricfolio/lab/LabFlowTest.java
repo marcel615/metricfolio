@@ -72,14 +72,19 @@ class LabFlowTest {
 
     @Test
     void fullUserFlow() throws Exception {
-        assertThat(catalog.all()).extracting(b -> b.id()).containsExactly("traffic-sim", "tower-defense", "space-explorer");
+        assertThat(catalog.all()).extracting(b -> b.id()).containsExactly("interior-planner", "tower-defense-v2", "space-explorer-v2",
+                "traffic-sim", "tower-defense", "space-explorer");
+        assertThat(catalog.active()).extracting(b -> b.id()).containsExactly("interior-planner", "tower-defense-v2", "space-explorer-v2");
 
         // 신규 실험은 하나의 실행 조건을 가지며 모든 벤치마크를 포함한다. 두 번째 조건은 기존 복수 비교군 실험을 흉내 내 직접 추가한다.
         mvc.perform(post("/experiments").param("name", "E2E").param("agent", "claude-code").param("model", "claude-x")
                 .param("effort", "high")).andExpect(status().is3xxRedirection());
         long experimentId = store.experiments().get(0).id();
-        assertThat(store.experimentBenchmarks(experimentId)).containsExactlyInAnyOrder("traffic-sim", "tower-defense", "space-explorer");
+        // 신규 실험의 기본 과제는 최신 세 과제이며 이전 버전은 제외한다.
+        assertThat(store.experimentBenchmarks(experimentId)).containsExactlyInAnyOrder("interior-planner", "tower-defense-v2", "space-explorer-v2");
         assertThat(store.groups(experimentId)).hasSize(1);
+        // 이전 버전 과제는 기존 실험처럼 연결되어 있을 때 계속 실행·조회할 수 있다(기존 실험을 흉내 낸다).
+        store.addExperimentBenchmark(experimentId, "tower-defense");
         store.createGroup(experimentId, "B", "codex", "gpt-x", "medium", null, null, null);
         var groups = store.groups(experimentId);
         long groupA = groups.get(0).id();

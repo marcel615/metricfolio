@@ -58,19 +58,21 @@ public class PageController {
     public String dashboard(Model model) {
         List<Experiment> all = store.experiments();
         model.addAttribute("experiments", all.subList(0, Math.min(8, all.size())));
-        model.addAttribute("benchmarks", catalog.all());
+        model.addAttribute("benchmarks", catalog.active());
         return "dashboard";
     }
 
     @GetMapping("/benchmarks")
     public String benchmarks(Model model) {
-        model.addAttribute("benchmarks", catalog.all());
+        model.addAttribute("benchmarks", catalog.active());
+        model.addAttribute("legacy", catalog.all().stream().filter(b -> catalog.isLegacy(b.id())).toList());
         return "benchmarks";
     }
 
     @GetMapping("/benchmarks/{id}")
     public String benchmark(@PathVariable String id, Model model) {
         model.addAttribute("benchmark", catalog.get(id));
+        model.addAttribute("successor", catalog.successorOf(id).orElse(null));
         model.addAttribute("runs", store.runsForBenchmark(id).stream().map(runViews::view).toList());
         return "benchmark";
     }
@@ -198,6 +200,7 @@ public class PageController {
         Benchmark selected = benchmark == null ? all.get(0) : catalog.get(benchmark);
         List<RunView> candidates = store.runsForBenchmark(selected.id()).stream().map(runViews::view).toList();
         model.addAttribute("benchmarks", all);
+        model.addAttribute("legacyIds", all.stream().filter(b -> catalog.isLegacy(b.id())).map(Benchmark::id).toList());
         model.addAttribute("benchmark", selected);
         model.addAttribute("criteria", ReviewContract.CRITERIA);
         model.addAttribute("candidates", candidates);

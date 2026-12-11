@@ -1,0 +1,31 @@
+{
+  "id": "interior-planner",
+  "version": "1.0.0",
+  "title": "3D 인테리어 설계 시뮬레이터",
+  "category": "풀스택·공간 계산·3D 인터랙션",
+  "summary": "단일 직사각형 방에 가구를 배치·편집하고 인테리어를 설정해 설계·감상 모드로 둘러보는 3D 웹 애플리케이션(도시 교통 시뮬레이터를 대체)",
+  "toolchain": "jvm-node-browser",
+  "supersedes": ["traffic-sim"],
+  "stack": ["Java 21", "Spring Boot 4.2.0 (Maven)", "Spring Data JPA + PostgreSQL 17", "React 19.3 + TypeScript 7.0 + Vite 8.4", "Three.js 0.187", "Vitest 5.1", "JUnit (Spring Boot Test)"],
+  "requirements": [
+    { "id": "IP-R1", "text": "3D 공간을 렌더링하고 카메라를 회전·확대·축소할 수 있다", "checks": ["ip-render", "ip-camera"] },
+    { "id": "IP-R2", "text": "방의 가로·세로 크기 변경과 설계·감상 모드", "checks": [] },
+    { "id": "IP-R3", "text": "가구 목록에서 외형을 미리 보고 선택해 배치한다", "checks": ["ip-furniture-place"] },
+    { "id": "IP-R4", "text": "가구의 이동·선택 강조·회전·삭제와 충돌·경계 방지 안내", "checks": [] },
+    { "id": "IP-R5", "text": "벽·바닥의 색상·재질과 조명의 밝기·색상 즉시 반영", "checks": [] },
+    { "id": "IP-R6", "text": "실행 취소·다시 실행", "checks": [] },
+    { "id": "IP-R7", "text": "설계를 PostgreSQL에 저장하고 불러와 복원한다", "checks": ["ip-db-schema", "ip-save-persist", "ip-restore"] },
+    { "id": "IP-R8", "text": "프론트엔드와 백엔드 실제 연동, 외부 에셋 없이 동작", "checks": ["ip-served", "ip-no-errors", "ip-no-external"] },
+    { "id": "IP-R9", "text": "핵심 비즈니스 로직과 주요 기능의 자동화 테스트", "checks": ["ip-agent-tests"] }
+  ],
+  "unverifiedNotes": [
+    "자동 검증은 특정 DOM·API·내부 구현을 가정하지 않고 화면·네트워크·PostgreSQL을 관찰하므로, 방 크기·모드 전환·가구 편집 세부 동작·인테리어 설정·실행 취소는 자동으로 판정하지 않고 미검증으로 남긴다.",
+    "가구 배치와 설계 저장은 이름으로 찾을 수 있는 컨트롤을 눌러 관찰한다. 컨트롤을 찾지 못하거나 변화를 관찰하지 못하면 실패가 아니라 미검증이다.",
+    "설계 저장은 저장 조작 뒤 PostgreSQL 행 수 증가와 재시작 후 유지만 관찰한다. 저장한 설계가 다시 불러와져 방·가구·설정이 복원되는지는 자동으로 판정하지 않아 IP-R7은 미검증으로 남는다.",
+    "시각적 완성도·조작감·조명과 재질의 표현은 사용자 평가와 독립 AI 리뷰로 확인한다."
+  ],
+  "evaluationFocus": ["공간 계산과 배치 검증", "데이터 정합성", "설계 저장·복원", "3D 렌더링과 조작감", "설계·감상 모드", "조명·재질·UI 완성도"],
+  "userEvaluationHints": ["3D 렌더링과 조명·재질", "카메라와 가구 편집 조작감", "설계·감상 모드와 저장·복원"],
+  "runtime": { "port": 8080 },
+  "validation": { "script": "validation/validate.mjs" }
+}

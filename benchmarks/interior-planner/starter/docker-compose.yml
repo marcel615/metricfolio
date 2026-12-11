@@ -1,0 +1,10 @@
+# 개발용 PostgreSQL(선택). `docker compose up -d`로 localhost:5432에 시작합니다. Metricfolio의 실행·검증 환경은 같은 접속 정보로 PostgreSQL을 제공합니다.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: interior
+      POSTGRES_USER: interior
+      POSTGRES_PASSWORD: interior
+    ports:
+      - "127.0.0.1:5432:5432"

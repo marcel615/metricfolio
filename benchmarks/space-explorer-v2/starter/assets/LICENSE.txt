@@ -1,0 +1,8 @@
+textures/ 아래 이미지는 Solar System Scope(https://www.solarsystemscope.com/textures/)가
+배포한 텍스처이며 Creative Commons Attribution 4.0 International(CC BY 4.0) 라이선스로 제공됩니다.
+
+  라이선스 전문: https://creativecommons.org/licenses/by/4.0/
+
+이 라이선스는 저작자 표시를 요구합니다. 사용 시 출처(Solar System Scope), 라이선스(CC BY 4.0),
+수정 여부를 사용자에게 보이는 크레딧 또는 저장소 문서에 밝히세요.
+이 저장소는 이미지를 수정하지 않고 그대로 복사했습니다.

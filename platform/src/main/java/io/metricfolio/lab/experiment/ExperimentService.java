@@ -49,7 +49,7 @@ public class ExperimentService {
         String cleanName = requireName(name);
         validateCondition(agent, model);
         long id = store.createExperiment(cleanName, blankToNull(description));
-        catalog.all().forEach(b -> store.addExperimentBenchmark(id, b.id()));
+        catalog.active().forEach(b -> store.addExperimentBenchmark(id, b.id()));
         store.createGroup(id, cleanName, agent, model.trim(), effort(reasoningEffort), null, null, null);
         return id;
     }

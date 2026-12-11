@@ -1,0 +1,8 @@
+kenney/ 아래 모든 팩은 Kenney(https://kenney.nl/)가 배포한 에셋이며
+CC0 1.0 Universal(퍼블릭 도메인 헌정) 라이선스로 제공됩니다.
+
+  라이선스 전문: https://creativecommons.org/publicdomain/zero/1.0/
+
+각 팩의 원본 License.txt는 kenney/<팩 id>/License.txt에 그대로 보존했습니다.
+저작자 표시는 의무가 아니지만 출처는 README.md에 적었습니다.
+팩의 이미지·폰트 파일은 수정하지 않았습니다.

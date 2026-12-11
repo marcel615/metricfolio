@@ -9,7 +9,7 @@
   <form method="get" th:action="@{/compare}" class="card selector">
     <label>과제
       <select name="benchmark" data-autosubmit>
-        <option th:each="b : ${benchmarks}" th:value="${b.id()}" th:text="${b.title()}" th:selected="${b.id() == benchmark.id()}"></option>
+        <option th:each="b : ${benchmarks}" th:value="${b.id()}" th:text="${legacyIds.contains(b.id())} ? ${b.title()} + ' (이전 버전)' : ${b.title()}" th:selected="${b.id() == benchmark.id()}"></option>
       </select>
     </label>
     <label th:each="side : ${@fmt.sides()}"

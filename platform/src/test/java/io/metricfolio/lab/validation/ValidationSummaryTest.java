@@ -15,7 +15,7 @@ class ValidationSummaryTest {
         Benchmark b = new Benchmark("x", "1", "X", "", "", "node", List.of(),
                 List.of(new Benchmark.Requirement("R1", "a", List.of("c1", "c2")), new Benchmark.Requirement("R2", "b", List.of("c3")),
                         new Benchmark.Requirement("R3", "c", List.of("c4")), new Benchmark.Requirement("R4", "d", List.of())),
-                List.of(), List.of(), List.of(), 8080, "", "h".repeat(64), Path.of("."));
+                List.of(), List.of(), List.of(), List.of(), 8080, "", "h".repeat(64), Path.of("."));
         Map<String, Object> result = Map.of(
                 "commonChecks", List.of(Map.of("id", "c1", "status", "PASSED"), Map.of("id", "c2", "status", "PASSED"),
                         Map.of("id", "c3", "status", "FAILED"), Map.of("id", "c4", "status", "NOT_RUN")),
