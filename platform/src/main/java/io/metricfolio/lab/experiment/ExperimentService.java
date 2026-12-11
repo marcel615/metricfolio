@@ -50,7 +50,7 @@ public class ExperimentService {
         validateCondition(agent, model);
         long id = store.createExperiment(cleanName, blankToNull(description));
         catalog.all().forEach(b -> store.addExperimentBenchmark(id, b.id()));
-        store.createGroup(id, cleanName, agent, model.trim(), blankToNull(reasoningEffort), null, null, null);
+        store.createGroup(id, cleanName, agent, model.trim(), effort(reasoningEffort), null, null, null);
         return id;
     }
 
@@ -73,17 +73,23 @@ public class ExperimentService {
         for (GroupEdit edit : edits) {
             Group group = groups.stream().filter(g -> g.id() == edit.groupId()).findFirst().orElseThrow();
             String label = groups.size() == 1 ? cleanName : group.label();
-            store.updateGroup(group.id(), label, edit.agent(), edit.model().trim(), blankToNull(edit.reasoningEffort()));
+            store.updateGroup(group.id(), label, edit.agent(), edit.model().trim(), effort(edit.reasoningEffort()));
         }
+        // 수집을 시작한 실행의 작업 공간·소스 스냅샷 대상 파일은 건드리지 않는다. 아직 에이전트를 실행하지 않은 준비 상태의 실행만 맞춘다.
         for (Run run : store.runs(experimentId)) {
-            Group updated = store.group(run.groupId());
-            workspaces.syncAgentSettings(Path.of(run.workspaceDir()), updated);
+            if ("PREPARED".equals(run.status())) {
+                Group updated = store.group(run.groupId());
+                lifecycle.usable(run.id(), () -> workspaces.syncAgentSettings(Path.of(run.workspaceDir()), updated));
+            }
         }
     }
 
     private static String requireName(String name) {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("실험 이름을 입력하세요");
+        }
+        if (name.trim().length() > 100) {
+            throw new IllegalArgumentException("실험 이름은 100자 이하로 입력하세요");
         }
         return name.trim();
     }
@@ -94,6 +100,9 @@ public class ExperimentService {
         }
         if (model == null || model.isBlank()) {
             throw new IllegalArgumentException("모델을 입력하세요");
+        }
+        if (model.trim().length() > 200) {
+            throw new IllegalArgumentException("모델은 200자 이하로 입력하세요");
         }
     }
 
@@ -148,6 +157,14 @@ public class ExperimentService {
     public void prepareDelegationSettings(long runId) {
         Run run = store.run(runId).orElseThrow();
         workspaces.prepareDelegationSettings(Path.of(run.workspaceDir()));
+    }
+
+    private static String effort(String s) {
+        String value = blankToNull(s);
+        if (value != null && value.length() > 50) {
+            throw new IllegalArgumentException("추론 강도는 50자 이하로 입력하세요");
+        }
+        return value;
     }
 
     private static String blankToNull(String s) {

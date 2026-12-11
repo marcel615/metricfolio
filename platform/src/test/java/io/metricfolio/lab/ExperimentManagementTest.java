@@ -154,7 +154,7 @@ class ExperimentManagementTest {
             assertThat(store.groups(id).get(0).label()).isEqualTo("After edit");
             assertThat(store.groups(id).get(0).agent()).isEqualTo("claude-code");
             assertThat(store.latestCollection(run.id()).orElseThrow().metricsJson()).isEqualTo(metricsBefore);
-            assertThat(Path.of(run.workspaceDir()).resolve(".claude/settings.json")).exists();
+            assertThat(Path.of(run.workspaceDir()).resolve(".claude/settings.json")).doesNotExist();
             mvc.perform(get("/runs/" + run.id())).andExpect(status().isOk()).andExpect(content().string(containsString("After edit")))
                     .andExpect(content().string(containsString("Claude Code")));
             mvc.perform(post("/experiments/" + id + "/edit").param("name", "x").param("groupId", "" + group).param("agent", "codex")
@@ -597,6 +597,95 @@ class ExperimentManagementTest {
                     .andExpect(content().string(containsString("미평가")));
             mvc.perform(post("/runs/" + run.id() + "/collect")).andExpect(status().is3xxRedirection());
             mvc.perform(get("/runs/" + run.id())).andExpect(content().string(containsString("이전 수집본 평가")));
+        }
+    }
+
+    @Nested
+    @DisplayName("독립 리뷰 지적 사항")
+    class ReviewFindings {
+
+        @Test
+        @DisplayName("100자를 넘는 실험 이름·긴 모델·추론 강도는 500이 아니라 입력 오류로 거절한다")
+        void rejectsOverlongInputsInsteadOfFailingInTheDatabase() throws Exception {
+            String longName = "n".repeat(101);
+            mvc.perform(post("/experiments").param("name", longName).param("agent", "codex").param("model", "m"))
+                    .andExpect(status().isOk()).andExpect(content().string(containsString("100자 이하")));
+            mvc.perform(post("/experiments").param("name", "ok").param("agent", "codex").param("model", "m".repeat(201)))
+                    .andExpect(status().isOk()).andExpect(content().string(containsString("200자 이하")));
+            mvc.perform(post("/experiments").param("name", "ok-effort").param("agent", "codex").param("model", "m")
+                    .param("effort", "e".repeat(51))).andExpect(status().isOk()).andExpect(content().string(containsString("50자 이하")));
+            assertThat(store.experiments()).extracting(e -> e.name()).doesNotContain(longName, "ok", "ok-effort");
+
+            long id = experiment("n".repeat(100), "codex");
+            long group = store.groups(id).get(0).id();
+            mvc.perform(post("/experiments/" + id + "/edit").param("name", longName).param("groupId", "" + group)
+                    .param("agent", "codex").param("model", "m")).andExpect(status().isOk())
+                    .andExpect(content().string(containsString("100자 이하")));
+            assertThat(store.experiment(id).orElseThrow().name()).hasSize(100);
+        }
+
+        @Test
+        @DisplayName("작업 공간 준비 중 중단되어 PREPARING으로 남은 실행은 재시작 복구 뒤 삭제할 수 있다")
+        void interruptedPreparationCanBeDeletedAfterRecovery() throws Exception {
+            long id = experiment("Interrupted", "codex");
+            Run run = prepare(id, "tower-defense");
+            jdbc.sql("update run set status = 'PREPARING' where id = ?").param(run.id()).update();
+            mvc.perform(post("/runs/" + run.id() + "/delete").param("confirm", "true")).andExpect(status().is3xxRedirection())
+                    .andExpect(flash().attribute("error", containsString("작업 공간을 준비 중")));
+            assertThat(store.run(run.id())).isPresent();
+
+            assertThat(store.failInterruptedPreparations()).isGreaterThanOrEqualTo(1);
+
+            assertThat(store.run(run.id()).orElseThrow().status()).isEqualTo("PREPARE_FAILED");
+            mvc.perform(post("/runs/" + run.id() + "/delete").param("confirm", "true")).andExpect(status().is3xxRedirection());
+            assertThat(store.run(run.id())).isEmpty();
+        }
+
+        @Test
+        @DisplayName("삭제·초기화 중이거나 실패한 실행은 세션 연결·위임 설정·평가 패키지 내보내기도 거절한다")
+        void blockedRunsRejectEveryMutatingEndpoint() throws Exception {
+            long id = experiment("Blocked", "codex");
+            Run run = prepare(id, "tower-defense");
+            collect(run);
+            for (String blocked : List.of("RESETTING", "RESET_FAILED", "DELETING", "DELETE_FAILED")) {
+                jdbc.sql("update run set status = ? where id = ?").param(blocked).param(run.id()).update();
+                mvc.perform(post("/runs/" + run.id() + "/agent-session").param("cwd", "").param("sessionId", UUID.randomUUID().toString()))
+                        .andExpect(status().isBadRequest());
+                mvc.perform(post("/runs/" + run.id() + "/delegation-settings")).andExpect(status().isBadRequest());
+                mvc.perform(get("/runs/" + run.id() + "/review-package")).andExpect(status().isBadRequest());
+            }
+            assertThat(store.agentSession(run.id())).isEmpty();
+            assertThat(store.events(run.id())).extracting(e -> e.type()).doesNotContain("REVIEW_PACKAGE_EXPORTED");
+        }
+
+        @Test
+        @DisplayName("실험 정보를 수정해도 이미 수집을 시작한 실행의 작업 공간에는 에이전트 설정 파일을 쓰지 않는다")
+        void editDoesNotWriteIntoCollectedWorkspaces() throws Exception {
+            long id = experiment("Edit scope", "codex");
+            Run collected = prepare(id, "tower-defense");
+            Run fresh = prepare(id, "traffic-sim");
+            collect(collected);
+            long group = store.groups(id).get(0).id();
+
+            mvc.perform(post("/experiments/" + id + "/edit").param("name", "Edit scope").param("groupId", "" + group)
+                    .param("agent", "claude-code").param("model", "m").param("effort", "low")).andExpect(status().is3xxRedirection());
+
+            assertThat(Path.of(collected.workspaceDir()).resolve(".claude/settings.json")).doesNotExist();
+            assertThat(Path.of(fresh.workspaceDir()).resolve(".claude/settings.json")).exists();
+        }
+
+        @Test
+        @DisplayName("돌아갈 주소에 역슬래시가 있으면 따르지 않고 실행 화면으로 이동한다")
+        void backParameterRejectsBackslashRedirects() throws Exception {
+            long id = experiment("Back", "codex");
+            Run run = prepare(id, "tower-defense");
+            collect(run);
+            for (String back : List.of("/\\evil.example", "//evil.example", "https://evil.example", "/ok\nSet-Cookie: x")) {
+                mvc.perform(post("/runs/" + run.id() + "/code-evaluations").param("architecture", "3").param("separationOfConcerns", "3")
+                        .param("conventions", "3").param("maintainability", "3").param("testQuality", "3").param("back", back))
+                        .andExpect(status().is3xxRedirection())
+                        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl("/runs/" + run.id() + "#user-code-evaluation"));
+            }
         }
     }
 

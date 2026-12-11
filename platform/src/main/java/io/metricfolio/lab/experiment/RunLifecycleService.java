@@ -58,6 +58,14 @@ public class RunLifecycleService {
     }
 
     /** 삭제·초기화와 겹치지 않는 일반 실행 작업(수집·검증 시작 등)을 실행 잠금 안에서 수행한다. */
+    @jakarta.annotation.PostConstruct
+    void recoverInterruptedPreparations() {
+        int recovered = store.failInterruptedPreparations();
+        if (recovered > 0) {
+            LOG.warn("플랫폼 재시작으로 중단된 작업 공간 준비 {}건을 준비 실패로 표시했습니다. 삭제하거나 초기화하세요.", recovered);
+        }
+    }
+
     public <T> T usable(long runId, Supplier<T> action) {
         return locks.exclusive(runId, () -> {
             Run run = store.run(runId).orElseThrow(() -> new NoSuchElementException("실행 없음: " + runId));
@@ -126,7 +134,12 @@ public class RunLifecycleService {
                 deleteRun(run.id());
             }
             tx.executeWithoutResult(status -> store.deleteExperiment(experimentId));
-            workspaces.deleteExperimentDirIfEmpty(experimentId);
+            try {
+                workspaces.deleteExperimentDirIfEmpty(experimentId);
+            } catch (RuntimeException e) {
+                // 실험 기록과 모든 실행 자료는 이미 지웠다. 빈 폴더만 남은 것이므로 삭제 성공을 뒤집지 않는다.
+                LOG.warn("실험 {}의 빈 작업 공간 폴더를 정리하지 못했습니다: {}", experimentId, e.getMessage());
+            }
             return null;
         });
     }

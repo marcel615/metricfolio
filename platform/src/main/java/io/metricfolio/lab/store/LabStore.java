@@ -203,10 +203,9 @@ public class LabStore {
         return jdbc.sql("select count(*) from comparison_group where experiment_id = ?").param(experimentId).query(Integer.class).single();
     }
 
-    /** 다른 전이(삭제·초기화)와 겹치지 않도록 상태를 조건부로 바꾼다. */
-    public boolean transitionRun(long id, String status, java.util.Collection<String> allowedFrom) {
-        String in = allowedFrom.stream().map(x -> "'" + x.replace("'", "") + "'").collect(java.util.stream.Collectors.joining(","));
-        return jdbc.sql("update run set status = ? where id = ? and status in (" + in + ")").param(status).param(id).update() == 1;
+    /** 작업 공간 준비 도중 플랫폼이 중단되어 PREPARING으로 남은 실행을 준비 실패로 돌려 삭제·초기화할 수 있게 한다. */
+    public int failInterruptedPreparations() {
+        return jdbc.sql("update run set status = 'PREPARE_FAILED' where status = 'PREPARING'").update();
     }
 
     public boolean validationRunning(long runId) {

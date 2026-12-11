@@ -87,14 +87,14 @@ public class RunController {
     @PostMapping("/runs/{id}/agent-session")
     public String configureAgentSession(@PathVariable long id, @RequestParam String cwd,
             @RequestParam(defaultValue = "") String sessionId, RedirectAttributes redirect) {
-        collections.configureAgentSession(id, cwd, sessionId);
+        lifecycle.usable(id, () -> collections.configureAgentSession(id, cwd, sessionId));
         redirect.addFlashAttribute("message", "에이전트 실행 설정을 저장했습니다.");
         return "redirect:/runs/" + id;
     }
 
     @PostMapping("/runs/{id}/delegation-settings")
     public String prepareDelegationSettings(@PathVariable long id, RedirectAttributes redirect) {
-        experiments.prepareDelegationSettings(id);
+        lifecycle.usable(id, () -> experiments.prepareDelegationSettings(id));
         redirect.addFlashAttribute("message", "독립 위임에 사용할 Claude Code 설정을 준비했습니다.");
         return "redirect:/runs/" + id;
     }
@@ -142,11 +142,14 @@ public class RunController {
     }
 
     private static String safeBack(String back, String fallback) {
-        return back != null && back.startsWith("/") && !back.startsWith("//") ? back : fallback;
+        // 브라우저가 역슬래시를 슬래시로 해석해 외부 주소로 이동하는 것을 막기 위해 역슬래시·제어 문자를 거절한다.
+        boolean local = back != null && back.startsWith("/") && !back.startsWith("//") && back.chars().noneMatch(c -> c == '\\' || c < 0x20);
+        return local ? back : fallback;
     }
 
     @GetMapping("/runs/{id}/review-package")
     public void reviewPackage(@PathVariable long id, HttpServletResponse response) throws IOException {
+        lifecycle.usable(id, () -> { });
         RunView v = runViews.view(id);
         if (v.collection() == null) {
             throw new IllegalStateException("먼저 결과를 수집하세요");
