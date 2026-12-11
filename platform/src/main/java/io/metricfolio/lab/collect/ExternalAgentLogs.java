@@ -109,6 +109,16 @@ final class ExternalAgentLogs {
                 && CodexLogParser.hasFirstPromptMarker(session.file(), run.sessionMarker(), cutoff);
     }
 
+    /** Codex 로그에서 하위(에이전트가 만든) 세션으로 확인되는지. 로그를 찾지 못하면 하위가 아닌 것으로 본다. */
+    boolean isCodexNativeChild(String agent, String sessionId) {
+        Path root = directory(properties.codexSessionsDir());
+        if (!"codex".equals(agent) || root == null) {
+            return false;
+        }
+        List<CodexSession> sessions = codexSessions(root, sessionId);
+        return sessions.size() == 1 && sessions.getFirst().child();
+    }
+
     private static CodexIndex indexCodex(Path root) {
         Map<String, List<CodexSession>> byId = new HashMap<>();
         Map<String, List<CodexSession>> byParent = new HashMap<>();
@@ -214,7 +224,7 @@ final class ExternalAgentLogs {
     }
 
     private static boolean matches(Run run, AgentSession link, String cwd, Instant startedAt) {
-        return cwd != null && hostPath(link.cwd()).equals(hostPath(cwd)) && startedAt != null && !startedAt.isBefore(run.createdAt());
+        return cwd != null && hostPath(link.cwd()).equals(hostPath(cwd)) && startedAt != null && !startedAt.isBefore(run.sessionBaseline());
     }
 
     static String hostPath(String cwd) {

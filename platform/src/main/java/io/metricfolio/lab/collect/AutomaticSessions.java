@@ -30,10 +30,18 @@ final class AutomaticSessions {
         }
     }
 
-    record Match(AgentSession main, DelegatedSessions.Manifest manifest) {
+    record Match(AgentSession main, DelegatedSessions.Manifest manifest, String identification) {
     }
 
-    static Match find(Path directory, Run run, String agent, AgentSession configured, Instant until, ExternalAgentLogs logs) {
+    static final String BY_MARKER = "MARKER";
+    static final String BY_WORKSPACE = "WORKSPACE";
+
+    /**
+     * 실행의 메인 세션을 찾는다. 첫 요청의 실행 표식이 있으면 표식으로, 표식이 없으면(작업 공간 직접 실행) 결과물 작업 공간에서
+     * 시작한 최상위 세션이 하나일 때만 연결한다. 모호하면 임의로 고르지 않는다.
+     */
+    static Match find(Path directory, Run run, String agent, AgentSession configured, Instant until, ExternalAgentLogs logs,
+            String workspaceHostPath) {
         if (!Files.isDirectory(directory, NOFOLLOW_LINKS)) {
             return missing("Windows 세션 수집 훅을 먼저 설정하세요.");
         }
@@ -53,9 +61,9 @@ final class AutomaticSessions {
             if (!"prompt".equals(event.kind()) || !prompted.add(event.key())) {
                 continue;
             }
-            if (event.key().agent().equals(agent) && !event.at().isBefore(run.createdAt())
+            if (event.key().agent().equals(agent) && !event.at().isBefore(run.sessionBaseline())
                     && events.stream().anyMatch(start -> "start".equals(start.kind()) && start.key().equals(event.key())
-                            && !start.at().isBefore(run.createdAt()) && !start.at().isAfter(event.at()))
+                            && !start.at().isBefore(run.sessionBaseline()) && !start.at().isAfter(event.at()))
                     && (configured == null || sameCwd(configured.cwd(), event.cwd()))
                     && (run.sessionMarker().equals(event.marker())
                         || (event.marker() == null && "codex".equals(agent)
@@ -63,9 +71,24 @@ final class AutomaticSessions {
                 candidates.add(event);
             }
         }
-        if (candidates.size() != 1) {
-            return missing(candidates.isEmpty() ? "새 세션의 첫 요청에 실행 프롬프트를 보내면 해당 세션이 감지됩니다."
-                    : "같은 실행 프롬프트를 받은 세션이 여러 개여서 연결할 수 없습니다.");
+        String identification = BY_MARKER;
+        if (candidates.size() > 1) {
+            return missing("같은 실행 프롬프트를 받은 세션이 여러 개여서 연결할 수 없습니다. 예외 복구에서 메인 세션 ID를 직접 연결하세요.");
+        }
+        if (candidates.isEmpty() && configured == null) {
+            identification = BY_WORKSPACE;
+            var roots = workspaceRoots(events, run, agent, workspaceHostPath, logs);
+            if (roots.size() > 1) {
+                return missing("작업 공간에서 시작한 최상위 세션이 " + roots.size() + "개여서 임의로 선택하지 않았습니다. "
+                        + "예외 복구에서 메인 세션 ID를 직접 연결하세요.");
+            }
+            candidates.addAll(roots);
+        }
+        if (candidates.isEmpty()) {
+            return missing(configured == null
+                    ? "결과물 작업 공간에서 시작한 새 세션을 찾지 못했습니다. 에이전트를 이 작업 공간에서 새로 열고 프롬프트를 보냈는지, "
+                            + "수집 훅이 설정·신뢰되었는지 확인하세요. 외부 디렉터리에서 실행했다면 실행 화면의 외부 실행 프롬프트를 사용하세요."
+                    : "새 세션의 첫 요청에 실행 프롬프트를 보내면 해당 세션이 감지됩니다.");
         }
 
         Event main = candidates.getFirst();
@@ -105,7 +128,40 @@ final class AutomaticSessions {
                 }
             }
         }
-        return new Match(main.session(), new DelegatedSessions.Manifest(List.copyOf(links), List.copyOf(warnings)));
+        return new Match(main.session(), new DelegatedSessions.Manifest(List.copyOf(links), List.copyOf(warnings)), identification);
+    }
+
+    /**
+     * 작업 공간에서 시작해 첫 요청을 받은 세션 중 최상위 세션. Codex 네이티브 하위 세션과 다른 후보 세션의 프로세스 자손(독립 CLI 위임)은
+     * 메인 후보에서 제외한다. 부모 관계를 알 수 없는 세션이 남으면 호출자가 모호함으로 처리한다.
+     */
+    private static List<Event> workspaceRoots(List<Event> events, Run run, String agent, String workspace, ExternalAgentLogs logs) {
+        var seenPrompt = new HashSet<Key>();
+        var candidates = new ArrayList<Event>();
+        for (Event event : events) {
+            if (!"prompt".equals(event.kind()) || !event.key().agent().equals(agent) || !sameCwd(workspace, event.cwd())
+                    || event.at().isBefore(run.sessionBaseline()) || !seenPrompt.add(event.key())) {
+                continue;
+            }
+            boolean started = events.stream().anyMatch(start -> "start".equals(start.kind()) && start.key().equals(event.key())
+                    && !start.at().isBefore(run.sessionBaseline()) && !start.at().isAfter(event.at()));
+            if (started && !logs.isCodexNativeChild(agent, event.key().id())) {
+                candidates.add(event);
+            }
+        }
+        var delegated = new HashSet<Key>();
+        for (Event owner : candidates) {
+            if (owner.process() == null) {
+                continue;
+            }
+            for (Event other : candidates) {
+                if (other != owner && other.process() != null && !other.process().equals(owner.process())
+                        && owner.process().equals(other.parent()) && !other.at().isBefore(owner.at())) {
+                    delegated.add(other.key());
+                }
+            }
+        }
+        return candidates.stream().filter(e -> !delegated.contains(e.key())).toList();
     }
 
     private static boolean sameCwd(String a, String b) {
@@ -134,6 +190,6 @@ final class AutomaticSessions {
     }
 
     private static Match missing(String warning) {
-        return new Match(null, new DelegatedSessions.Manifest(List.of(), List.of(warning)));
+        return new Match(null, new DelegatedSessions.Manifest(List.of(), List.of(warning)), null);
     }
 }

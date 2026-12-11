@@ -35,7 +35,7 @@
     <h2>이 과제의 실행</h2>
     <p class="muted" th:if="${runs.isEmpty()}">아직 실행이 없습니다.</p>
     <table th:unless="${runs.isEmpty()}">
-      <thead><tr><th>실행</th><th>비교군</th><th>과제 버전</th><th>상태</th></tr></thead>
+      <thead><tr><th>실행</th><th>에이전트 · 모델</th><th>과제 버전</th><th>상태</th></tr></thead>
       <tbody>
       <tr th:each="v : ${runs}">
         <td><a th:href="@{/runs/{id}(id=${v.run().id()})}" th:text="${v.label()}"></a></td>

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('실험 정보 수정')}"></head>
+<body>
+<header th:replace="~{layout :: nav('experiments')}"></header>
+<main>
+  <h1>실험 정보 수정</h1>
+  <div th:replace="~{layout :: flash}"></div>
+  <form method="post" th:action="@{/experiments/{id}/edit(id=${experiment.id()})}" class="card form">
+    <p class="small muted">이름·설명·에이전트·모델·추론 강도를 정정합니다. 기존 실행의 상세·결과 비교 표시 정보에도 반영되지만 수집한 원본 로그, 실제 측정값, 소스 코드, 평가 결과는 바뀌지 않습니다. 이후 수집·재수집은 변경한 에이전트를 기준으로 합니다.</p>
+    <label>실험 이름 <input name="name" required maxlength="200" th:value="${experiment.name()}"></label>
+    <label>설명 <textarea name="description" rows="2" th:text="${experiment.description()}"></textarea></label>
+    <fieldset th:each="g : ${groups}">
+      <legend th:text="${multiGroup} ? ${g.label()} : '실행 조건'"></legend>
+      <input type="hidden" name="groupId" th:value="${g.id()}">
+      <label>에이전트
+        <select name="agent">
+          <option value="codex" th:selected="${g.agent() == 'codex'}">Codex</option>
+          <option value="claude-code" th:selected="${g.agent() == 'claude-code'}">Claude Code</option>
+        </select>
+      </label>
+      <label>모델 <input name="model" required maxlength="200" th:value="${g.model()}"></label>
+      <label>추론 강도 <input name="effort" maxlength="50" th:value="${g.reasoningEffort()}"></label>
+    </fieldset>
+    <button class="btn primary" type="submit">저장</button>
+    <a class="btn" th:href="@{/experiments/{id}(id=${experiment.id()})}">취소</a>
+  </form>
+</main>
+</body>
+</html>

@@ -7,7 +7,7 @@
   <div th:replace="~{layout :: flash}"></div>
   <section class="hero">
     <h1>실험 탐색과 비교</h1>
-    <p>공통 과제에서 비교군을 독립적으로 실행하고 실제 결과물, 측정값, 검증·리뷰·사용자 평가를 구분해 비교합니다.</p>
+    <p>공통 과제에서 실험(실행 조건)별로 독립 실행하고 실제 결과물, 측정값, 검증·리뷰·사용자 평가를 구분해 비교합니다.</p>
     <a class="btn primary" th:href="@{/experiments/new}">새 실험</a>
   </section>
 
@@ -15,7 +15,7 @@
     <a class="card link" th:each="b : ${benchmarks}" th:href="@{/compare(benchmark=${b.id()})}">
       <h3 th:text="${b.title()}"></h3>
       <p class="muted" th:text="${b.category()}"></p>
-      <p><strong th:text="${comparable[b.id()]}"></strong>개 실행 수집됨 · 결과 비교로 이동</p>
+      <p>결과 비교로 이동</p>
     </a>
   </section>
 
@@ -34,25 +34,6 @@
     </table>
   </section>
 
-  <section>
-    <h2>최근 실행</h2>
-    <p class="muted" th:if="${recentRuns.isEmpty()}">아직 실행이 없습니다.</p>
-    <table th:unless="${recentRuns.isEmpty()}">
-      <thead><tr><th>실행</th><th>과제</th><th>비교군</th><th>상태</th><th>공통 검증</th><th>에이전트 작업 시간</th><th>AI 리뷰</th><th>사용자 평가</th></tr></thead>
-      <tbody>
-      <tr th:each="v : ${recentRuns}">
-        <td><a th:href="@{/runs/{id}(id=${v.run().id()})}" th:text="${v.experiment().name()} + ' #' + ${v.run().attempt()}"></a></td>
-        <td th:text="${v.benchmark().title()}"></td>
-        <td th:text="${v.group().label()} + ' (' + ${v.group().agentName()} + ' · ' + ${v.group().model()} + ')'"></td>
-        <td><span th:replace="~{layout :: chip(${v.run().status()})}"></span></td>
-        <td th:text="${v.summary() == null} ? '미검증' : ${@fmt.num(v.summary()['commonChecks']['passed'])} + '/' + ${@fmt.num(v.summary()['commonChecks']['total'])}"></td>
-        <td th:text="${@fmt.duration(@fmt.get(v.metrics(), 'time.agentWorkSeconds'))}"></td>
-        <td th:text="${v.review() == null} ? '미평가' : '평가됨'"></td>
-        <td th:text="${v.userEvaluation() == null} ? '미평가' : '평가됨'"></td>
-      </tr>
-      </tbody>
-    </table>
-  </section>
 </main>
 </body>
 </html>

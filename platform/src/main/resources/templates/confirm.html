@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(${title})}"></head>
+<body>
+<header th:replace="~{layout :: nav('experiments')}"></header>
+<main>
+  <h1 th:text="${title}"></h1>
+  <section class="card danger-zone">
+    <p><strong th:text="${target}"></strong> 에 대해 다음을 수행합니다.</p>
+    <ul><li th:each="item : ${scope}" th:text="${item}"></li></ul>
+    <p class="small muted" th:text="${keep}"></p>
+    <p class="flash bad">이 작업은 되돌릴 수 없습니다. 복구함이나 소프트 삭제는 제공하지 않습니다.</p>
+    <form method="post" th:action="@{${action}}" class="inline">
+      <input type="hidden" name="confirm" value="true">
+      <button class="btn danger" type="submit" th:text="${button}"></button>
+    </form>
+    <a class="btn" th:href="@{${cancel}}">취소</a>
+  </section>
+</main>
+</body>
+</html>

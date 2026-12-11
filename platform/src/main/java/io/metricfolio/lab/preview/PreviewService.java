@@ -184,6 +184,45 @@ public class PreviewService {
         }
     }
 
+    public boolean busy(long runId) {
+        State state = states.get(runId);
+        return state != null && (state.status() == Status.BUILDING || state.status() == Status.STARTING);
+    }
+
+    /**
+     * 삭제·초기화 전에 이 실행 전용 결과물 컨테이너와 이미지를 모두 지운다. 이름·레이블이 실행 ID로 정해진 자원만 대상이다.
+     * 지우지 못하면 예외를 던져 호출자가 성공으로 표시하지 않게 한다.
+     */
+    public void remove(long runId) {
+        if (busy(runId)) {
+            throw new IllegalStateException("결과물 컨테이너를 준비 중입니다. 준비가 끝난 뒤 다시 시도하세요.");
+        }
+        if (!docker.available()) {
+            boolean everStarted = states.containsKey(runId) || store.events(runId).stream().anyMatch(e -> e.type().startsWith("PREVIEW_"));
+            if (everStarted) {
+                throw new IllegalStateException("Docker를 사용할 수 없어 결과물 컨테이너를 정리하지 못했습니다. Docker를 시작한 뒤 다시 시도하세요.");
+            }
+            return;
+        }
+        var removed = docker.run(60, "rm", "-f", containerName(runId));
+        if (!removed.ok()) {
+            throw new IllegalStateException("결과물 컨테이너를 정리하지 못했습니다: " + removed.tail(300));
+        }
+        var listed = docker.run(30, "images", "metricfolio-run" + runId, "--format", "{{.Repository}}:{{.Tag}}");
+        if (!listed.ok()) {
+            throw new IllegalStateException("결과물 이미지를 조회하지 못했습니다: " + listed.tail(300));
+        }
+        for (String image : listed.output().strip().split("\\s+")) {
+            if (image.startsWith("metricfolio-run" + runId + ":")) {
+                var gone = docker.run(60, "image", "rm", "-f", image);
+                if (!gone.ok()) {
+                    throw new IllegalStateException("결과물 이미지를 정리하지 못했습니다: " + gone.tail(300));
+                }
+            }
+        }
+        states.remove(runId);
+    }
+
     public void stop(long runId) {
         docker.run(60, "rm", "-f", containerName(runId));
         states.put(runId, new State(runId, Status.STOPPED, null, null, "중지됨", Instant.now()));

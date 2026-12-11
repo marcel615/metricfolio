@@ -12,54 +12,83 @@
         <option th:each="b : ${benchmarks}" th:value="${b.id()}" th:text="${b.title()}" th:selected="${b.id() == benchmark.id()}"></option>
       </select>
     </label>
-    <label th:each="side : ${@fmt.sides()}"><span th:text="${side == 'left'} ? '왼쪽 실행' : '오른쪽 실행'"></span>
+    <label th:each="side : ${@fmt.sides()}"
+           th:with="key=${side == 'left' ? leftKey : rightKey}, missing=${side == 'left' ? leftMissing : rightMissing}">
+      <span th:text="${side == 'left'} ? '왼쪽 실행' : '오른쪽 실행'"></span>
       <select th:name="${side}">
         <option value="">선택</option>
-        <option th:each="c : ${candidates}" th:value="${c.run().id()}"
+        <option th:if="${missing != null}" th:value="${key}" selected th:text="${missing} + ' — 이 과제의 실행 없음'"></option>
+        <option th:each="c : ${candidates}" th:value="${c.selectionKey()}"
                 th:text="${c.label()} + ' (' + ${c.group().agentName()} + ' · ' + ${c.group().model()} + ') — ' + ${@fmt.label(c.run().status())}"
-                th:selected="${(side == 'left' and left != null and left.run().id() == c.run().id()) or (side == 'right' and right != null and right.run().id() == c.run().id())}"></option>
+                th:selected="${c.selectionKey() == key}"></option>
       </select>
     </label>
     <button class="btn primary" type="submit">비교</button>
   </form>
   <p class="muted" th:if="${candidates.isEmpty()}">이 과제의 실행이 아직 없습니다.</p>
-  <p class="muted" th:if="${sides.isEmpty() and !candidates.isEmpty()}">같은 과제의 실행 두 개를 선택하세요.</p>
+  <p class="muted" th:if="${left == null and right == null and leftMissing == null and rightMissing == null and !candidates.isEmpty()}">같은 과제의 실행 두 개를 선택하세요.</p>
+  <p class="flash warn" th:if="${leftMissing != null or rightMissing != null}">선택한 실험·회차에 이 과제의 실행이 없는 쪽은 비워 둡니다. 다른 실행을 대신 고르지 않으며, 과제를 다시 바꾸면 같은 선택 기준으로 대응 결과를 보여 줍니다.</p>
 
-  <th:block th:unless="${sides.isEmpty()}">
-    <section class="panel">
+  <th:block th:if="${left != null or right != null or leftMissing != null or rightMissing != null}">
+    <!-- 1. 실제 결과물 -->
+    <div class="cols" id="artifacts">
+      <div th:each="side : ${@fmt.sides()}" class="side"
+           th:with="v=${side == 'left' ? left : right}, missing=${side == 'left' ? leftMissing : rightMissing}">
+        <div th:if="${v != null}">
+          <h2><a th:href="@{/runs/{id}(id=${v.run().id()})}" th:text="${v.label()}"></a></h2>
+          <section class="panel"><div th:replace="~{panels :: preview(${v}, ${back})}"></div></section>
+        </div>
+        <section class="panel" th:if="${v == null}">
+          <h2 th:text="${missing != null} ? ${missing} : '실행 미선택'"></h2>
+          <p class="muted" th:text="${missing != null} ? '이 과제의 실행 없음' : '실행을 선택하세요.'"></p>
+        </section>
+      </div>
+    </div>
+
+    <!-- 2. 주요 측정값 -->
+    <section class="panel" th:unless="${sides.isEmpty()}">
       <h3>주요 측정값 <span class="small muted">항목별 원래 단위로 비교하며 단일 종합 점수로 합산하지 않습니다. 값이 없으면 미수집·미평가로 표시합니다.</span></h3>
       <table class="versus">
-        <thead><tr><th>항목</th><th th:text="${left.group().label()} + ' #' + ${left.run().attempt()}"></th><th th:text="${right.group().label()} + ' #' + ${right.run().attempt()}"></th></tr></thead>
+        <thead><tr><th>항목</th><th th:text="${left.label()}"></th><th th:text="${right.label()}"></th></tr></thead>
         <tbody>
         <tr th:each="row : ${@fmt.compareRows()}"
             th:with="a=${@fmt.get(row[2] == 'metrics' ? left.metrics() : left.summary(), row[1])}, b=${@fmt.get(row[2] == 'metrics' ? right.metrics() : right.summary(), row[1])}">
           <td th:text="${row[0]}"></td>
-          <td><span class="bar"><i th:style="'width:' + ${@fmt.bar(a, b)} + '%'"></i></span><span th:text="${a == null} ? '미수집' : ${@fmt.num(a)}"></span></td>
-          <td><span class="bar"><i th:style="'width:' + ${@fmt.bar(b, a)} + '%'"></i></span><span th:text="${b == null} ? '미수집' : ${@fmt.num(b)}"></span></td>
+          <td><span class="bar"><i th:style="'width:' + ${@fmt.bar(a, b)} + '%'"></i></span><span th:text="${a == null} ? '미수집' : ${@fmt.cell(a, row[3])}"></span></td>
+          <td><span class="bar"><i th:style="'width:' + ${@fmt.bar(b, a)} + '%'"></i></span><span th:text="${b == null} ? '미수집' : ${@fmt.cell(b, row[3])}"></span></td>
         </tr>
         </tbody>
       </table>
+      <p class="small" th:with="a=${@fmt.get(left.metrics(), 'time.agentWorkSeconds')}, b=${@fmt.get(right.metrics(), 'time.agentWorkSeconds')}">
+        에이전트 작업 시간 차이(오른쪽 − 왼쪽): <strong th:text="${@fmt.timeDelta(a, b)}"></strong>
+        <span class="muted">(+는 오른쪽이 더 오래 걸린 것)</span>
+      </p>
     </section>
 
+    <!-- 3. 나머지 분석·평가 -->
     <div class="cols">
-      <div th:each="v : ${sides}" class="side">
-        <h2><a th:href="@{/runs/{id}(id=${v.run().id()})}" th:text="${v.label()}"></a></h2>
-        <section class="panel">
-          <div th:replace="~{panels :: preview(${v}, ${'/compare?benchmark=' + benchmark.id() + '&left=' + left.run().id() + '&right=' + right.run().id()})}"></div>
-        </section>
-        <section th:replace="~{panels :: conditions(${v})}"></section>
-        <section th:replace="~{panels :: efficiency(${v})}"></section>
-        <section th:if="${v.metrics() != null and v.metrics()['delegatedSessions'] != null}"
-                 th:insert="~{panels :: delegated(${v.metrics()})}"></section>
-        <section th:replace="~{panels :: validation(${v})}"></section>
-        <section th:replace="~{panels :: review(${v}, ${criteria})}"></section>
-        <section th:replace="~{panels :: userEval(${v})}"></section>
-        <section class="panel">
-          <h4>사용자 평가 입력</h4>
-          <form th:replace="~{panels :: userEvalForm(${v}, ${'/compare?benchmark=' + benchmark.id() + '&left=' + left.run().id() + '&right=' + right.run().id()})}"></form>
-        </section>
-        <section th:replace="~{panels :: process(${v})}"></section>
-        <p class="small"><a th:href="@{/runs/{id}/source(id=${v.run().id()})}">소스</a> · <a th:href="@{/benchmarks/{id}(id=${benchmark.id()})}">공통 프롬프트</a> · <a th:href="@{/runs/{id}(id=${v.run().id()})}">로그·원본</a></p>
+      <div th:each="side : ${@fmt.sides()}" class="side" th:with="v=${side == 'left' ? left : right}">
+        <th:block th:if="${v != null}">
+          <h2><a th:href="@{/runs/{id}(id=${v.run().id()})}" th:text="${v.label()}"></a></h2>
+          <section th:replace="~{panels :: conditions(${v})}"></section>
+          <section th:replace="~{panels :: efficiency(${v})}"></section>
+          <section th:if="${v.metrics() != null and v.metrics()['delegatedSessions'] != null}"
+                   th:insert="~{panels :: delegated(${v.metrics()})}"></section>
+          <section th:replace="~{panels :: validation(${v})}"></section>
+          <section th:replace="~{panels :: review(${v}, ${criteria})}"></section>
+          <section th:replace="~{panels :: userEval(${v})}"></section>
+          <section class="panel">
+            <h4>사용자 결과물 평가 입력</h4>
+            <form th:replace="~{panels :: userEvalForm(${v}, ${back})}"></form>
+          </section>
+          <section th:replace="~{panels :: codeEval(${v})}"></section>
+          <section class="panel">
+            <h4>사용자 코드 품질 평가 입력 <span class="small muted">(선택)</span></h4>
+            <form th:replace="~{panels :: codeEvalForm(${v}, ${back})}"></form>
+          </section>
+          <section th:replace="~{panels :: process(${v})}"></section>
+          <p class="small"><a th:href="@{/runs/{id}/source(id=${v.run().id()})}">소스</a> · <a th:href="@{/benchmarks/{id}(id=${benchmark.id()})}">공통 프롬프트</a> · <a th:href="@{/runs/{id}(id=${v.run().id()})}">로그·원본</a></p>
+        </th:block>
       </div>
     </div>
   </th:block>

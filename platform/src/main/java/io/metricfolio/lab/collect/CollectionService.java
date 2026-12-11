@@ -67,7 +67,7 @@ public class CollectionService {
         }
     }
 
-    private record Resolved(AgentSession session, RunDiscovery discovery, Instant cutoff) {
+    private record Resolved(AgentSession session, RunDiscovery discovery, Instant cutoff, String identification) {
     }
 
     private record LogCopies(List<Path> codex, List<ClaudeLogParser.Source> claude) {
@@ -85,12 +85,16 @@ public class CollectionService {
             store.clearAgentSession(runId);
             return;
         }
+        String workspace = properties.toHostPath(Path.of(run.workspaceDir()));
+        if (cwd.isEmpty()) {
+            // 작업 공간 직접 실행의 예외 복구: 실행 디렉터리는 결과물 작업 공간이고 메인 세션 ID만 직접 연결한다.
+            cwd = workspace;
+        }
         if (!DelegatedSessions.validCwd(cwd)) {
             throw new IllegalArgumentException("에이전트를 실행할 호스트 디렉터리의 절대 경로를 입력하세요.");
         }
-        String workspace = properties.toHostPath(Path.of(run.workspaceDir()));
-        if (ExternalAgentLogs.hostPath(cwd).equals(ExternalAgentLogs.hostPath(workspace))) {
-            throw new IllegalArgumentException("결과물 작업 공간에서 직접 실행할 때는 외부 실행 설정을 비워 두세요.");
+        if (ExternalAgentLogs.hostPath(cwd).equals(ExternalAgentLogs.hostPath(workspace)) && sessionId.isEmpty()) {
+            throw new IllegalArgumentException("결과물 작업 공간에서 직접 실행할 때는 메인 세션 ID만 입력하거나 설정을 비워 두세요.");
         }
         if (isOtherWorkspace(cwd, otherWorkspaces(run))) {
             throw new IllegalArgumentException(OTHER_RUN_WORKSPACE);
@@ -121,20 +125,21 @@ public class CollectionService {
                     && Files.exists(Path.of(run.workspaceDir()).resolve(DelegatedSessions.MANIFEST), LinkOption.NOFOLLOW_LINKS)) {
                 manifest = new DelegatedSessions.Manifest(List.of(), List.of("독립 위임 세션 목록을 수집본에 보존할 수 없습니다."));
             }
-            return new Resolved(configured, discover(run, group, configured, manifest, claim, null, externalLogs), null);
+            return new Resolved(configured, discover(run, group, configured, manifest, claim, null, externalLogs), null,
+                    run.sessionMarker() == null ? "WORKSPACE_LOGS" : "MANUAL");
         }
         Instant cutoff = run.sessionCutoff() == null ? Instant.now() : run.sessionCutoff();
         var matched = AutomaticSessions.find(properties.homePath().resolve(".session-events"), run, group.agent(), configured,
-                cutoff, externalLogs);
+                cutoff, externalLogs, properties.toHostPath(Path.of(run.workspaceDir())));
         if (matched.main() == null) {
             return new Resolved(null, new RunDiscovery(new Discovery(List.of(), List.of(), List.of()), List.of(),
-                    matched.manifest().warnings(), false), cutoff);
+                    matched.manifest().warnings(), false), cutoff, null);
         }
         var found = discover(run, group, matched.main(), matched.manifest(), claim, cutoff, externalLogs);
         if (claim && found.main().total() > 0 && run.sessionCutoff() == null) {
             store.fixSessionCutoff(run.id(), cutoff);
         }
-        return new Resolved(matched.main(), found, cutoff);
+        return new Resolved(matched.main(), found, cutoff, matched.identification());
     }
 
     private RunDiscovery discover(Run run, Group group, AgentSession session, DelegatedSessions.Manifest manifest, boolean claim,
@@ -213,7 +218,7 @@ public class CollectionService {
             if (Files.isDirectory(root)) {
                 try (Stream<Path> s = Files.walk(root)) {
                     s.filter(p -> p.getFileName().toString().endsWith(".jsonl"))
-                            .filter(p -> modifiedAfter(p, run.createdAt()))
+                            .filter(p -> modifiedAfter(p, run.sessionBaseline()))
                             .filter(p -> target.equals(Files2.normalizePath(CodexLogParser.sessionCwd(p))))
                             .sorted()
                             .forEach(codex::add);
@@ -236,7 +241,7 @@ public class CollectionService {
             for (Path dir : dirs) {
                 try (Stream<Path> s = Files.walk(dir)) {
                     // Codex와 같이 실행 준비 이후 기록된 세션만 사용한다(같은 경로를 재사용한 이전 세션 제외).
-                    s.filter(p -> p.getFileName().toString().endsWith(".jsonl")).filter(p -> modifiedAfter(p, run.createdAt())).sorted().forEach(p -> {
+                    s.filter(p -> p.getFileName().toString().endsWith(".jsonl")).filter(p -> modifiedAfter(p, run.sessionBaseline())).sorted().forEach(p -> {
                         boolean sub = p.getParent().getFileName().toString().equals("subagents");
                         String cwd = ClaudeLogParser.firstCwd(p);
                         if (cwd == null || target.equals(Files2.normalizePath(cwd))) {
@@ -296,6 +301,9 @@ public class CollectionService {
         if (session != null) {
             metrics.put("agentCwd", session.cwd());
             metrics.put("linkedAgentSessionId", session.sessionId());
+        }
+        if (resolved.identification() != null) {
+            metrics.put("sessionIdentification", resolved.identification());
         }
         if (cutoff != null) {
             metrics.put("measurementCutoff", cutoff.toString());

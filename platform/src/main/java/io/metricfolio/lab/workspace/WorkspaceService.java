@@ -38,6 +38,43 @@ public class WorkspaceService {
         return workspacesRoot().resolve("exp" + experimentId).resolve(benchmarkId).resolve("g" + groupId + "-run" + attempt);
     }
 
+    /**
+     * 플랫폼이 만든 작업 공간만 지운다. 저장된 경로가 이 실행의 표준 경로이고 작업 공간 루트 안에 있을 때만 삭제하며
+     * 심볼릭 링크는 따라가지 않고 링크 자체만 지운다.
+     */
+    public void deleteWorkspace(long experimentId, String benchmarkId, long groupId, int attempt, String storedDir) {
+        Path expected = workspaceDir(experimentId, benchmarkId, groupId, attempt).toAbsolutePath().normalize();
+        Path stored = Path.of(storedDir).toAbsolutePath().normalize();
+        if (!stored.equals(expected) || !stored.startsWith(workspacesRoot().toAbsolutePath().normalize())) {
+            throw new IllegalStateException("플랫폼이 관리하는 작업 공간이 아니어서 삭제하지 않았습니다: " + storedDir);
+        }
+        Files2.deleteTree(stored);
+        if (Files.exists(stored, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IllegalStateException("작업 공간을 완전히 지우지 못했습니다: " + stored);
+        }
+    }
+
+    /** 실험 폴더(exp{id})가 비어 있으면 지운다. */
+    public void deleteExperimentDirIfEmpty(long experimentId) {
+        Path dir = workspacesRoot().resolve("exp" + experimentId);
+        try (var children = Files.isDirectory(dir) ? Files.walk(dir) : java.util.stream.Stream.<Path>empty()) {
+            if (children.noneMatch(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS))) {
+                Files2.deleteTree(dir);
+            }
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    /** 에이전트를 Claude Code로 바꾼 뒤에도 직접 실행의 구독 사용률 기록이 동작하도록 작업 공간 설정을 맞춘다. */
+    public void syncAgentSettings(Path workspace, Group group) {
+        if ("claude-code".equals(group.agent()) && Files.isDirectory(workspace.resolve(MEASURE_DIR), LinkOption.NOFOLLOW_LINKS)
+                && !Files.exists(workspace.resolve(".claude").resolve("settings.json"), LinkOption.NOFOLLOW_LINKS)
+                && !Files.isSymbolicLink(workspace.resolve(MEASURE_DIR).resolve("statusline.mjs"))) {
+            installClaudeStatusLine(workspace, true);
+        }
+    }
+
     public void prepareDelegationSettings(Path workspace) {
         if (!Files.isDirectory(workspace, LinkOption.NOFOLLOW_LINKS)
                 || !Files.isDirectory(workspace.resolve(MEASURE_DIR), LinkOption.NOFOLLOW_LINKS)
