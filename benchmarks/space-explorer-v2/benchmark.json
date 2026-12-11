@@ -1,0 +1,111 @@
+{
+  "id": "space-explorer-v2",
+  "version": "2.0.0",
+  "title": "인터랙티브 우주 탐사 v2.0",
+  "category": "프론트엔드 중심 경량 풀스택",
+  "summary": "스크롤 기반 장면 전환과 행성 상호작용·비교, 탐사 임무 타임라인, 서버 저장 즐겨찾기를 갖춘 몰입형 우주 탐사 웹사이트(기존 우주 탐사 웹사이트의 후속 버전)",
+  "toolchain": "jvm-node-browser",
+  "supersedes": [
+    "space-explorer"
+  ],
+  "stack": [
+    "Java 21",
+    "Spring Boot 4.2.0 (Maven)",
+    "Spring Data JPA + H2 파일 DB",
+    "React 19.3 + TypeScript 7.0 + Vite 8.4",
+    "Vitest 5.1",
+    "JUnit (Spring Boot Test)"
+  ],
+  "requirements": [
+    {
+      "id": "SE2-R1",
+      "text": "전체 화면 우주 화면이 렌더링되고 스크롤에 따라 장면이 크게 변한다",
+      "checks": [
+        "se2-render",
+        "se2-scroll-scene"
+      ]
+    },
+    {
+      "id": "SE2-R2",
+      "text": "태양계 8개 행성 정보가 공통 데이터대로 화면에 표시된다",
+      "checks": [
+        "se2-planets-text"
+      ]
+    },
+    {
+      "id": "SE2-R3",
+      "text": "행성 회전·확대·축소 상호작용과 두 행성의 크기·특성 비교 시각화",
+      "checks": []
+    },
+    {
+      "id": "SE2-R4",
+      "text": "탐사 임무 목록·상세와 인터랙티브 타임라인(임무 정보 표시)",
+      "checks": [
+        "se2-missions-text"
+      ]
+    },
+    {
+      "id": "SE2-R5",
+      "text": "즐겨찾기 추가·제거와 H2 파일 DB·서버 재시작 후 유지",
+      "checks": [
+        "se2-db-file",
+        "se2-favorites-persist"
+      ]
+    },
+    {
+      "id": "SE2-R6",
+      "text": "마우스 움직임에 반응하는 시각 효과",
+      "checks": [
+        "se2-pointer"
+      ]
+    },
+    {
+      "id": "SE2-R7",
+      "text": "데스크톱·모바일 화면에서 가로 넘침 없이 렌더링",
+      "checks": [
+        "se2-responsive"
+      ]
+    },
+    {
+      "id": "SE2-R8",
+      "text": "오류·외부 에셋 없이 동작하고 에셋 출처·라이선스 표기를 유지",
+      "checks": [
+        "se2-served",
+        "se2-no-errors",
+        "se2-no-external",
+        "se2-attribution"
+      ]
+    },
+    {
+      "id": "SE2-R9",
+      "text": "핵심 기능 자동화 테스트",
+      "checks": [
+        "se2-agent-tests"
+      ]
+    }
+  ],
+  "unverifiedNotes": [
+    "자동 검증은 특정 API·DOM·내부 구현을 가정하지 않고 화면·네트워크·파일 DB를 관찰하므로, 행성 회전·확대·축소와 두 행성 비교 시각화는 자동으로 판정하지 않고 미검증으로 남긴다.",
+    "행성·임무 표시와 즐겨찾기 유지, 마우스 반응은 화면에서 근거를 얻을 때만 통과로 판정한다. 컨트롤을 찾지 못하거나 근거가 없으면 실패가 아니라 미검증이다. 스크롤에 장면이 전혀 변하지 않거나 모바일에서 가로 넘침이 있으면 실패다.",
+    "시각적 완성도·연출의 자연스러움·UI/UX는 사용자 평가와 독립 AI 리뷰로 확인한다."
+  ],
+  "evaluationFocus": [
+    "공통 데이터 정확성",
+    "행성 조작·비교",
+    "탐사 임무 타임라인",
+    "즐겨찾기 영속성",
+    "스크롤 기반 장면 전환",
+    "반응형·렌더링 안정성·UI/UX"
+  ],
+  "userEvaluationHints": [
+    "시각적 완성도와 몰입감",
+    "스크롤 장면 전환과 상호작용",
+    "모바일 반응형 화면"
+  ],
+  "runtime": {
+    "port": 8080
+  },
+  "validation": {
+    "script": "validation/validate.mjs"
+  }
+}

@@ -85,6 +85,10 @@ class ExperimentManagementTest {
     }
 
     private Run prepare(long experimentId, String benchmark) throws Exception {
+        // 신규 실험은 최신 과제만 연결한다. 이전 버전 과제를 쓰는 테스트는 이미 연결된 기존 실험을 흉내 내 연결해 둔다.
+        if (!store.experimentBenchmarks(experimentId).contains(benchmark)) {
+            store.addExperimentBenchmark(experimentId, benchmark);
+        }
         long group = store.groups(experimentId).get(0).id();
         int before = store.runs(experimentId).size();
         mvc.perform(post("/experiments/" + experimentId + "/runs").param("groupId", "" + group).param("benchmarkId", benchmark))

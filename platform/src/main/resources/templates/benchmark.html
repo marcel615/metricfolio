@@ -6,6 +6,8 @@
 <main>
   <h1 th:text="${benchmark.title()}"></h1>
   <p class="muted"><span th:text="${benchmark.category()}"></span> · 버전 <span th:text="${benchmark.version()}"></span> · 해시 <code th:text="${benchmark.shortHash()}"></code></p>
+  <p class="flash warn" th:if="${successor != null}">이전 버전 과제입니다. 신규 실험에는
+    <a th:href="@{/benchmarks/{id}(id=${successor.id()})}" th:text="${successor.title()}"></a>이(가) 사용되며, 이 과제의 실행과 결과는 그대로 보존됩니다. 신규 과제의 결과와 같은 조건으로 비교할 수 없습니다.</p>
   <div class="cols">
     <section class="card">
       <h2>고정 기술 스택</h2>

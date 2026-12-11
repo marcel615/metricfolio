@@ -1,0 +1,74 @@
+{
+  "schema": "metricfolio.assets.space-explorer-v2.v1",
+  "license": "CC-BY-4.0",
+  "author": "Solar System Scope",
+  "sourceUrl": "https://www.solarsystemscope.com/textures/",
+  "attributionRequired": true,
+  "modified": false,
+  "textures": [
+    {
+      "file": "textures/2k_earth_clouds.jpg",
+      "sourcePage": "https://www.solarsystemscope.com/textures/"
+    },
+    {
+      "file": "textures/2k_earth_daymap.jpg",
+      "sourcePage": "https://www.solarsystemscope.com/textures/"
+    },
+    {
+      "file": "textures/2k_earth_nightmap.jpg",
+      "sourcePage": "https://www.solarsystemscope.com/textures/"
+    },
+    {
+      "file": "textures/2k_jupiter.jpg",
+      "sourcePage": "https://www.solarsystemscope.com/textures/"
+    },
+    {
+      "file": "textures/2k_mars.jpg",
+      "sourcePage": "https://www.solarsystemscope.com/textures/"
+    },
+    {
+      "file": "textures/2k_mercury.jpg",
+      "sourcePage": "https://www.solarsystemscope.com/textures/"
+    },
+    {
+      "file": "textures/2k_moon.jpg",
+      "sourcePage": "https://www.solarsystemscope.com/textures/"
+    },
+    {
+      "file": "textures/2k_neptune.jpg",
+      "sourcePage": "https://www.solarsystemscope.com/textures/"
+    },
+    {
+      "file": "textures/2k_saturn.jpg",
+      "sourcePage": "https://www.solarsystemscope.com/textures/"
+    },
+    {
+      "file": "textures/2k_saturn_ring_alpha.png",
+      "sourcePage": "https://www.solarsystemscope.com/textures/"
+    },
+    {
+      "file": "textures/2k_stars.jpg",
+      "sourcePage": "https://www.solarsystemscope.com/textures/"
+    },
+    {
+      "file": "textures/2k_stars_milky_way.jpg",
+      "sourcePage": "https://www.solarsystemscope.com/textures/"
+    },
+    {
+      "file": "textures/2k_sun.jpg",
+      "sourcePage": "https://www.solarsystemscope.com/textures/"
+    },
+    {
+      "file": "textures/2k_uranus.jpg",
+      "sourcePage": "https://www.solarsystemscope.com/textures/"
+    },
+    {
+      "file": "textures/2k_venus_atmosphere.jpg",
+      "sourcePage": "https://www.solarsystemscope.com/textures/"
+    },
+    {
+      "file": "textures/2k_venus_surface.jpg",
+      "sourcePage": "https://www.solarsystemscope.com/textures/"
+    }
+  ]
+}

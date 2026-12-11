@@ -101,3 +101,24 @@ pwsh -File scripts/windows/install-session-hooks.ps1 -MetricfolioHome 'C:\metric
 ## 벤치마크 추가
 
 `benchmarks/<id>/`에 `benchmark.json`(요구사항과 검증 항목 연결, 도구 체인, 결과물 포트), `PROMPT.md`, `starter/`(결과물 실행용 `Dockerfile` 포함), `validation/validate.mjs`를 둔다. 검증 스크립트는 `_toolchains/lib.mjs`의 `Report`로 결과를 만들고 마지막에 `MF_VALIDATION_RESULT <json>` 한 줄을 출력한다. 과제 정의를 바꾸면 버전을 올린다. 내용 해시가 바뀌므로 이전 실행과 구분된다.
+
+### 과제 버전과 이전 버전
+
+- 과제를 크게 바꿀 때는 기존 폴더를 고치지 않고 **새 id의 새 폴더**를 만든 뒤 `benchmark.json`의 `supersedes`에 이전 과제 id를 적는다(예: `tower-defense-v2`가 `tower-defense`를 대체). 이전 폴더는 바이트 단위로 그대로 두어야 기존 실행의 과제 해시가 유지되고 실행 초기화가 거절되지 않는다.
+- 대체된 과제는 **이전 버전**이다. 신규 실험의 기본 과제와 대시보드에서는 빠지고, 벤치마크 화면의 `이전 버전` 구역에서 후속 과제와 함께 보인다. 이미 연결된 실험의 실행·검증·비교·결과 조회는 그대로 동작하며 비교 화면의 과제 목록에는 `(이전 버전)`으로 표시된다. 이전 버전과 신규 과제는 조건이 달라 같은 기준으로 비교하지 않는다.
+- 하나의 과제는 후속 과제를 하나만 가질 수 있고 `supersedes` 대상이 없으면 시작 시 거절한다.
+- 현재 최신 과제는 `interior-planner`(3D 인테리어, `traffic-sim` 대체), `tower-defense-v2`, `space-explorer-v2`다.
+
+### 과제 에셋
+
+- 에셋이 필요한 과제는 `starter/assets/`에 두고 `README.md`(사용 방법·경로·에셋별 공식 출처 URL·저작자·라이선스·수정 여부), `LICENSE.txt`, `catalog.json`(기계 판독용 목록)을 함께 둔다. 에셋은 선택 사항이며 직접 제작해도 되고, 외부 사이트에서 내려받거나 직접 참조하는 것은 금지한다.
+- 라이선스: 3D 인테리어(Poly Haven 가구·재질)와 타워 디펜스 v2(Kenney 스프라이트)는 CC0, 우주 탐사 v2(Solar System Scope 텍스처)는 **CC BY 4.0**이라 결과물에 출처 표기가 필요하다(검증 `se2-attribution`이 사용한 에셋 기준으로 확인).
+- 에셋은 수정하지 않고 원본 그대로 두며, 미리보기 이미지(`previews/`)는 이 저장소에서 새로 만든 것이다. 인테리어 모델은 Three.js `GLTFLoader`로 실제 브라우저(WebGL)에서 20개 모두 로딩해 치수를 측정했다.
+- 검토 패키지는 텍스트 파일만 담으므로 이미지·모델 등 에셋은 패키지에 들어가지 않는다.
+
+### 도구 체인과 검증 의미
+
+- `node-browser`(타워 디펜스 v2): Node 22 + Playwright Chromium. `jvm-node-browser`(3D 인테리어, 우주 탐사 v2): Java 21 + Maven + Node 22 + PostgreSQL 17 + Playwright Chromium. 검증기는 로그인 셸(`bash -lc`)로 명령을 실행하므로 도구는 기본 PATH(`/usr/local/bin`)에 연결해 둔다.
+- 신규 검증은 에이전트가 만든 내부 구조(API 경로, 함수 이름, DOM 구조)를 가정하지 않고 **빌드 결과를 실제 브라우저로 열어** 화면·네트워크·저장소만 관찰한다(`browser.mjs`). 헤드리스 환경은 SwiftShader로 WebGL을 렌더링한다.
+- 자동으로 판정할 수 없으면 실패가 아니라 `NOT_RUN`(미검증)으로 두고 이유를 남긴다(예: 저장 버튼을 이름으로 찾지 못함). `FAILED`는 관찰로 요구를 충족하지 못했음이 확인된 경우에만 쓴다.
+- 한계: 화면 변화율·색 분포 같은 관찰 기반 판정이라 시각 품질이나 사용성은 판정하지 않는다. 우주 탐사 v2의 `se2-db-file`은 스타터가 제공하는 H2 파일의 존재만 본다.

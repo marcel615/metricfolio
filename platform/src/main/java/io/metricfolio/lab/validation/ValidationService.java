@@ -90,8 +90,10 @@ public class ValidationService {
             }
             Files.copy(benchmark.validationDir().resolve("validate.mjs"), ctx.resolve("validate.mjs"));
             Path tc = catalog.toolchainsDir();
-            for (String lib : new String[] {"lib.mjs", "spring-react.mjs"}) {
-                Files.copy(tc.resolve(lib), ctx.resolve(lib));
+            try (var libs = Files.list(tc)) {
+                for (Path lib : libs.filter(f -> Files.isRegularFile(f) && f.getFileName().toString().endsWith(".mjs")).toList()) {
+                    Files.copy(lib, ctx.resolve(lib.getFileName().toString()));
+                }
             }
 
             docker.run(60, "rm", "-f", container);

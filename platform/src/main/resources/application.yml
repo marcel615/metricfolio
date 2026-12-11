@@ -16,6 +16,16 @@ spring:
   servlet:
     multipart:
       max-file-size: 5MB
+  web:
+    resources:
+      chain:
+        # 정적 리소스(JS·CSS) URL에 내용 해시를 붙인다. 배포로 내용이 바뀌면 URL이 바뀌어
+        # 브라우저의 이전 캐시를 쓰지 않고 일반 새로고침만으로 새 리소스를 받는다.
+        enabled: true
+        strategy:
+          content:
+            enabled: true
+            paths: /**
 metricfolio:
   home: ${METRICFOLIO_HOME:./lab}
   host-home: ${METRICFOLIO_HOST_HOME:}

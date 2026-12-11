@@ -1,0 +1,9 @@
+이 폴더의 3D 모델과 재질은 Poly Haven(https://polyhaven.com/)이 배포한 에셋이며
+CC0 1.0 Universal(퍼블릭 도메인 헌정) 라이선스로 제공됩니다.
+
+  라이선스 전문: https://creativecommons.org/publicdomain/zero/1.0/
+  Poly Haven 라이선스 안내: https://polyhaven.com/license
+
+저작자 표시는 의무가 아니지만 각 에셋의 저작자는 README.md와 catalog.json에 기록했습니다.
+다운로드한 glTF·텍스처 파일은 수정하지 않았고(미리보기 이미지 previews/*.png는 이 저장소에서 새로 렌더링한 것),
+압축 해제와 폴더 정리만 했습니다.

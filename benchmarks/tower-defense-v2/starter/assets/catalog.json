@@ -1,0 +1,69 @@
+{
+  "schema": "metricfolio.assets.tower-defense-v2.v1",
+  "license": "CC0-1.0",
+  "author": "Kenney Vleugels (Kenney.nl)",
+  "packs": [
+    {
+      "id": "tower-defense-top-down",
+      "title": "Tower Defense (Top-Down)",
+      "sourceUrl": "https://kenney.nl/assets/tower-defense-top-down",
+      "path": "kenney/tower-defense-top-down",
+      "files": 303,
+      "pngFoldersAndCounts": {
+        "PNG/Default size": 299,
+        ".": 2,
+        "Tilesheet": 1
+      }
+    },
+    {
+      "id": "top-down-tanks-remastered",
+      "title": "Top-down Tanks Remastered",
+      "sourceUrl": "https://kenney.nl/assets/top-down-tanks-remastered",
+      "path": "kenney/top-down-tanks-remastered",
+      "files": 190,
+      "pngFoldersAndCounts": {
+        "PNG/Default size": 187,
+        ".": 2
+      }
+    },
+    {
+      "id": "tiny-dungeon",
+      "title": "Tiny Dungeon",
+      "sourceUrl": "https://kenney.nl/assets/tiny-dungeon",
+      "path": "kenney/tiny-dungeon",
+      "files": 138,
+      "pngFoldersAndCounts": {
+        ".": 2,
+        "Tilemap": 2,
+        "Tiles": 132
+      }
+    },
+    {
+      "id": "particle-pack",
+      "title": "Particle Pack",
+      "sourceUrl": "https://kenney.nl/assets/particle-pack",
+      "path": "kenney/particle-pack",
+      "files": 82,
+      "pngFoldersAndCounts": {
+        "PNG (Transparent)": 80,
+        ".": 1
+      }
+    },
+    {
+      "id": "ui-pack",
+      "title": "UI Pack",
+      "sourceUrl": "https://kenney.nl/assets/ui-pack",
+      "path": "kenney/ui-pack",
+      "files": 439,
+      "pngFoldersAndCounts": {
+        "PNG/Blue/Default": 82,
+        "PNG/Extra/Default": 24,
+        "PNG/Green/Default": 82,
+        "PNG/Grey/Default": 82,
+        "PNG/Red/Default": 82,
+        "PNG/Yellow/Default": 82,
+        ".": 2
+      }
+    }
+  ]
+}

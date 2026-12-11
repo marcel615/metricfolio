@@ -14,6 +14,18 @@
       <p class="small">버전 <span th:text="${b.version()}"></span> · 해시 <code th:text="${b.shortHash()}"></code> · 요구사항 <span th:text="${b.requirements().size()}"></span>개</p>
     </article>
   </section>
+  <section th:if="${!legacy.isEmpty()}">
+    <h2>이전 버전</h2>
+    <p class="muted">신규 실험의 기본 과제에서는 제외했지만 정의·실행·결과는 그대로 조회하고 비교할 수 있습니다. 이전 버전과 신규 과제의 결과는 서로 다른 조건이므로 같은 기준으로 비교하지 마세요.</p>
+    <div class="grid3">
+      <article class="card" th:each="b : ${legacy}">
+        <h3><a th:href="@{/benchmarks/{id}(id=${b.id()})}" th:text="${b.title()}"></a> <span class="chip muted">이전 버전</span></h3>
+        <p class="muted" th:text="${b.category()}"></p>
+        <p th:text="${b.summary()}"></p>
+        <p class="small">버전 <span th:text="${b.version()}"></span> · 해시 <code th:text="${b.shortHash()}"></code> · 요구사항 <span th:text="${b.requirements().size()}"></span>개</p>
+      </article>
+    </div>
+  </section>
 </main>
 </body>
 </html>

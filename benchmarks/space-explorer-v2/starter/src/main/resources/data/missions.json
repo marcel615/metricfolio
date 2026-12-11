@@ -1,0 +1,13 @@
+[
+  { "id": "mariner-10", "name": "매리너 10호", "nameEn": "Mariner 10", "agency": "NASA", "launchYear": 1973, "status": "완료", "targets": ["venus", "mercury"], "summary": "금성의 중력을 이용해 수성을 처음으로 근접 관측한 탐사선이다." },
+  { "id": "messenger", "name": "메신저", "nameEn": "MESSENGER", "agency": "NASA", "launchYear": 2004, "status": "완료", "targets": ["mercury"], "summary": "처음으로 수성 궤도를 돌며 표면 전체를 지도로 만들었다." },
+  { "id": "venera-7", "name": "베네라 7호", "nameEn": "Venera 7", "agency": "소련", "launchYear": 1970, "status": "완료", "targets": ["venus"], "summary": "다른 행성 표면에 착륙해 자료를 보낸 첫 탐사선이다." },
+  { "id": "magellan", "name": "마젤란", "nameEn": "Magellan", "agency": "NASA", "launchYear": 1989, "status": "완료", "targets": ["venus"], "summary": "레이더로 금성 표면의 대부분을 정밀하게 지도화했다." },
+  { "id": "viking-1", "name": "바이킹 1호", "nameEn": "Viking 1", "agency": "NASA", "launchYear": 1975, "status": "완료", "targets": ["mars"], "summary": "화성 표면에 착륙해 장기간 관측과 생명체 탐사 실험을 수행했다." },
+  { "id": "curiosity", "name": "큐리오시티", "nameEn": "Curiosity", "agency": "NASA", "launchYear": 2011, "status": "운영 중", "targets": ["mars"], "summary": "게일 분화구에서 과거 화성의 거주 가능성을 조사하는 탐사 로버다." },
+  { "id": "perseverance", "name": "퍼서비어런스", "nameEn": "Perseverance", "agency": "NASA", "launchYear": 2020, "status": "운영 중", "targets": ["mars"], "summary": "예제로 분화구에서 시료를 수집하고 소형 헬리콥터 인저뉴어티를 운용했다." },
+  { "id": "galileo", "name": "갈릴레오", "nameEn": "Galileo", "agency": "NASA", "launchYear": 1989, "status": "완료", "targets": ["jupiter"], "summary": "목성 궤도를 돈 첫 탐사선으로 대기 탐사체를 투하했다." },
+  { "id": "juno", "name": "주노", "nameEn": "Juno", "agency": "NASA", "launchYear": 2011, "status": "운영 중", "targets": ["jupiter"], "summary": "극궤도에서 목성의 내부 구조와 자기장을 조사한다." },
+  { "id": "cassini-huygens", "name": "카시니-하위헌스", "nameEn": "Cassini–Huygens", "agency": "NASA·ESA·ASI", "launchYear": 1997, "status": "완료", "targets": ["saturn"], "summary": "13년간 토성과 고리, 위성을 관측하고 타이탄에 착륙선을 내렸다." },
+  { "id": "voyager-2", "name": "보이저 2호", "nameEn": "Voyager 2", "agency": "NASA", "launchYear": 1977, "status": "운영 중", "targets": ["jupiter", "saturn", "uranus", "neptune"], "summary": "천왕성과 해왕성을 근접 비행한 유일한 탐사선이다." }
+]

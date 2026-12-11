@@ -22,10 +22,13 @@ import tools.jackson.databind.JsonNode;
 @Component
 public class BenchmarkCatalog {
 
-    private static final List<String> ORDER = List.of("traffic-sim", "tower-defense", "space-explorer");
+    private static final List<String> ORDER = List.of("interior-planner", "tower-defense-v2", "space-explorer-v2",
+            "traffic-sim", "tower-defense", "space-explorer");
 
     private final Path root;
     private final Map<String, Benchmark> benchmarks = new LinkedHashMap<>();
+    /** 이전 과제 ID → 이를 대체한 신규 과제 ID. */
+    private final Map<String, String> successors = new LinkedHashMap<>();
 
     public BenchmarkCatalog(LabProperties properties) {
         this.root = properties.benchmarksDir().toAbsolutePath().normalize();
@@ -46,6 +49,16 @@ public class BenchmarkCatalog {
         }
         loaded.sort(Comparator.comparingInt(b -> ORDER.indexOf(b.id()) < 0 ? 99 : ORDER.indexOf(b.id())));
         loaded.forEach(b -> benchmarks.put(b.id(), b));
+        for (Benchmark b : loaded) {
+            for (String old : b.supersedes()) {
+                if (!benchmarks.containsKey(old)) {
+                    throw new IllegalStateException("대체 대상 과제가 없습니다: " + b.id() + " → " + old);
+                }
+                if (successors.putIfAbsent(old, b.id()) != null) {
+                    throw new IllegalStateException("과제를 대체하는 과제가 둘 이상입니다: " + old);
+                }
+            }
+        }
     }
 
     private Benchmark read(Path dir) {
@@ -66,6 +79,7 @@ public class BenchmarkCatalog {
                 strings(j.path("unverifiedNotes")),
                 strings(j.path("evaluationFocus")),
                 strings(j.path("userEvaluationHints")),
+                strings(j.path("supersedes")),
                 j.path("runtime").path("port").asInt(8080),
                 Files2.readString(dir.resolve("PROMPT.md")),
                 Files2.treeHash(dir),
@@ -78,8 +92,23 @@ public class BenchmarkCatalog {
         return List.copyOf(out);
     }
 
+    /** 조회·비교할 수 있는 모든 과제(이전 버전 포함). */
     public List<Benchmark> all() {
         return List.copyOf(benchmarks.values());
+    }
+
+    /** 신규 실험의 기본 대상. 신규 과제가 대체한 이전 과제는 제외한다. */
+    public List<Benchmark> active() {
+        return benchmarks.values().stream().filter(b -> !successors.containsKey(b.id())).toList();
+    }
+
+    public boolean isLegacy(String id) {
+        return successors.containsKey(id);
+    }
+
+    /** 이 과제를 대체한 신규 과제. 없으면 비어 있다. */
+    public Optional<Benchmark> successorOf(String id) {
+        return Optional.ofNullable(successors.get(id)).map(benchmarks::get);
     }
 
     public Optional<Benchmark> find(String id) {
