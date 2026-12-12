@@ -18,13 +18,13 @@
 
   <ol class="progress">
     <li class="done">작업 공간 준비</li>
-    <li th:classappend="${v.collection() != null or detected != null and detected.total() > 0} ? 'done'">에이전트 실행</li>
-    <li th:classappend="${v.run().submittedAt() != null} ? 'done'">과제 수행 완료</li>
-    <li th:classappend="${v.collection() != null} ? 'done'">데이터 수집</li>
-    <li th:classappend="${v.summary() != null} ? 'done'">공통 검증</li>
-    <li th:classappend="${v.review() != null} ? 'done'">독립 AI 리뷰(선택)</li>
-    <li th:classappend="${v.userEvaluation() != null} ? 'done'">사용자 평가</li>
-    <li th:classappend="${v.codeEvaluation() != null} ? 'done'">코드 품질 평가(선택)</li>
+    <li class="step" th:classappend="${v.collection() != null or detected != null and detected.total() > 0} ? 'done'">에이전트 실행</li>
+    <li class="step" th:classappend="${v.run().submittedAt() != null} ? 'done'">과제 수행 완료</li>
+    <li class="step" th:classappend="${v.collection() != null} ? 'done'">데이터 수집</li>
+    <li class="step" th:classappend="${v.summary() != null} ? 'done'">공통 검증</li>
+    <li class="step" th:classappend="${v.review() != null} ? 'done'">독립 AI 리뷰(선택)</li>
+    <li class="step" th:classappend="${v.userEvaluation() != null} ? 'done'">사용자 평가</li>
+    <li class="step" th:classappend="${v.codeEvaluation() != null} ? 'done'">코드 품질 평가(선택)</li>
   </ol>
 
   <div class="cols">

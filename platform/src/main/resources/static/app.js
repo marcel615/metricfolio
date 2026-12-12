@@ -41,23 +41,25 @@
   }
 
   function morphNode(current, next, options) {
-    if (current.nodeType !== next.nodeType || current.nodeName !== next.nodeName) {
-      current.replaceWith(document.importNode(next, true));
-      return;
-    }
+    const replace = () => {
+      const created = document.importNode(next, true);
+      current.replaceWith(created);
+      return created;
+    };
+    if (current.nodeType !== next.nodeType || current.nodeName !== next.nodeName) { return replace(); }
     if (current.nodeType === Node.TEXT_NODE) {
       if (current.nodeValue !== next.nodeValue) { current.nodeValue = next.nodeValue; }
-      return;
+      return current;
     }
-    if (options.keepFlash && (current.hasAttribute('data-flash') || current.hasAttribute('data-form-status'))) { return; }
-    if (current.isEqualNode(next)) { return; }
+    if (options.keepFlash && (current.hasAttribute('data-flash') || current.hasAttribute('data-form-status'))) { return current; }
+    if (current.isEqualNode(next)) { return current; }
     if (current.tagName === 'IFRAME') {
       // 같은 주소의 결과물은 다시 불러오지 않는다. 주소가 바뀐 경우에만 교체한다.
-      if (current.getAttribute('src') !== next.getAttribute('src')) { current.replaceWith(document.importNode(next, true)); }
-      return;
+      return current.getAttribute('src') !== next.getAttribute('src') ? replace() : current;
     }
     syncAttributes(current, next);
     morphChildren(current, next, options);
+    return current;
   }
 
   // 자식 대응 키: 태그 + id 또는 폼 action. 조건부로 나타나는 영역이 있어도 같은 키끼리 짝지어 상태를 보존한다.
@@ -98,8 +100,7 @@
     to.forEach((node, index) => {
       const pair = pairs.find(([, j]) => j === index);
       if (pair) {
-        cursor = from[pair[0]];
-        morphNode(cursor, node, options);
+        cursor = morphNode(from[pair[0]], node, options);
         return;
       }
       const created = document.importNode(node, true);
@@ -215,7 +216,7 @@
     generation += 1;
     try {
       const { response, doc } = await load(link.href);
-      if (!response.ok || !applyDocument(doc, { anchor: link })) { window.location.assign(link.href); } else { history.replaceState(null, '', link.href); }
+      if (!response.ok || !applyDocument(doc, { anchor: link })) { window.location.assign(link.href); }
     } catch (error) {
       window.location.assign(link.href);
     } finally {

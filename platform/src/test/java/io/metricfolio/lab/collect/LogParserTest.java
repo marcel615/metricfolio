@@ -99,6 +99,26 @@ class LogParserTest {
         assertThat(log.warnings).noneMatch(w -> w.contains("guardian_review"));
     }
 
+    /** 실제 로그 모양: 사용자 턴이 turn_aborted로 끝난 직후 daemon_recovery 턴이 새 turn_id로 이어받는다. */
+    @Test
+    void codexDaemonRecoveryAfterAbortCountsAsWorkTimeButNotRework() throws Exception {
+        Path f = tmp.resolve("rollout-recovery.jsonl");
+        Files.writeString(f, String.join("\n",
+                "{\"timestamp\":\"2026-12-12T00:21:33.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"s4\",\"cwd\":\"C:\\\\lab\\\\ws\",\"thread_source\":\"user\"}}",
+                "{\"timestamp\":\"2026-12-12T00:21:33.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"a\",\"turn_attribution\":{\"turn_id\":\"a\",\"turn_trigger\":\"user\"}}}",
+                "{\"timestamp\":\"2026-12-12T00:21:35.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"item_completed\",\"item\":{\"type\":\"UserMessage\"}}}",
+                "{\"timestamp\":\"2026-12-12T00:24:41.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"turn_aborted\",\"turn_id\":\"a\",\"reason\":\"interrupted\"}}",
+                "{\"timestamp\":\"2026-12-12T00:24:41.100Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"b\",\"turn_attribution\":{\"turn_id\":\"b\",\"turn_trigger\":\"daemon_recovery\"}}}",
+                "{\"timestamp\":\"2026-12-12T00:42:32.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"b\"}}"));
+        Map<String, Object> m = MetricsBuilder.build(new CodexLogParser().parse(List.of(f)), List.of(), "codex");
+        Map<?, ?> time = (Map<String, Object>) m.get("time");
+        // 3분 8초(사용자 턴) + 17분 50.9초(이어받은 턴)
+        assertThat(time.get("agentWorkSeconds")).isEqualTo(188.0 + 1070.9);
+        Map<?, ?> interaction = (Map<String, Object>) m.get("interaction");
+        assertThat(interaction.get("rework")).isEqualTo(0L);
+        assertThat(interaction.get("interventions")).isEqualTo(0);
+    }
+
     @Test
     void codexWithoutAnyRecognizedTurnStaysNotCollectedWithReason() throws Exception {
         Path f = tmp.resolve("rollout-unknown-only.jsonl");
