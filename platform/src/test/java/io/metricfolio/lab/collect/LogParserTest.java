@@ -68,6 +68,71 @@ class LogParserTest {
         assertThat(process.get("toolCalls")).isEqualTo(2);
     }
 
+    /** 최신 Codex(codex-tui)는 사용자 턴의 turn_trigger를 "user"로 기록한다. 실제 로그의 이벤트 모양을 그대로 따른다. */
+    @Test
+    void codexUserTriggerTurnsAreCollectedAndUnknownTriggersAreReportedNotDropped() throws Exception {
+        Path f = tmp.resolve("rollout-user-trigger.jsonl");
+        Files.writeString(f, String.join("\n",
+                "{\"timestamp\":\"2026-12-12T10:56:32.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"s2\",\"cwd\":\"C:\\\\lab\\\\ws\",\"thread_source\":\"user\",\"originator\":\"codex-tui\"}}",
+                "{\"timestamp\":\"2026-12-12T10:56:32.788Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_attribution\":{\"turn_id\":\"u1\",\"turn_trigger\":\"user\",\"parent_turn_id\":null,\"root_turn_id\":\"u1\"},\"turn_id\":\"u1\",\"root_turn_id\":\"u1\",\"started_at\":1797072992}}",
+                "{\"timestamp\":\"2026-12-12T10:56:34.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"item_completed\",\"item\":{\"type\":\"UserMessage\"}}}",
+                "{\"timestamp\":\"2026-12-12T10:58:32.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"u1\",\"root_turn_id\":\"u1\",\"started_at\":1797072992,\"completed_at\":1797073112,\"duration_ms\":120000}}",
+                // 자동 검토(guardian)는 에이전트 작업 시간에 넣지 않는다.
+                "{\"timestamp\":\"2026-12-12T10:58:40.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"g1\",\"turn_attribution\":{\"turn_id\":\"g1\",\"turn_trigger\":\"guardian_review\"}}}",
+                "{\"timestamp\":\"2026-12-12T10:58:50.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"g1\"}}",
+                // 중단된 사용자 턴을 이어받는 daemon_recovery는 같은 요청의 작업이므로 작업 시간에 포함한다(재작업은 아님).
+                "{\"timestamp\":\"2026-12-12T11:00:00.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"r1\",\"turn_attribution\":{\"turn_id\":\"r1\",\"turn_trigger\":\"daemon_recovery\"}}}",
+                "{\"timestamp\":\"2026-12-12T11:00:30.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"r1\"}}",
+                // 알 수 없는 trigger는 조용히 버리지 않고 제외했다는 경고를 남긴다.
+                "{\"timestamp\":\"2026-12-12T11:10:00.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"x1\",\"turn_attribution\":{\"turn_id\":\"x1\",\"turn_trigger\":\"future_trigger\"}}}",
+                "{\"timestamp\":\"2026-12-12T11:10:30.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"x1\"}}"));
+
+        ParsedLog log = new CodexLogParser().parse(List.of(f));
+        Map<String, Object> m = MetricsBuilder.build(log, List.of(), "codex");
+
+        Map<?, ?> time = (Map<String, Object>) m.get("time");
+        assertThat(time.get("status")).isEqualTo("COLLECTED");
+        assertThat(time.get("agentWorkSeconds")).isEqualTo(149.212); // user 10:56:32.788~10:58:32.000 + daemon_recovery 30초
+        assertThat(log.warnings).anyMatch(w -> w.contains("future_trigger")).noneMatch(w -> w.contains("daemon_recovery"));
+        // daemon_recovery는 사용자가 새로 시작한 턴이 아니므로 재작업으로 세지 않는다.
+        assertThat(log.turns).filteredOn(ParsedLog.Turn::userInitiated).hasSize(1);
+        assertThat(log.warnings).noneMatch(w -> w.contains("guardian_review"));
+    }
+
+    /** 실제 로그 모양: 사용자 턴이 turn_aborted로 끝난 직후 daemon_recovery 턴이 새 turn_id로 이어받는다. */
+    @Test
+    void codexDaemonRecoveryAfterAbortCountsAsWorkTimeButNotRework() throws Exception {
+        Path f = tmp.resolve("rollout-recovery.jsonl");
+        Files.writeString(f, String.join("\n",
+                "{\"timestamp\":\"2026-12-12T00:21:33.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"s4\",\"cwd\":\"C:\\\\lab\\\\ws\",\"thread_source\":\"user\"}}",
+                "{\"timestamp\":\"2026-12-12T00:21:33.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"a\",\"turn_attribution\":{\"turn_id\":\"a\",\"turn_trigger\":\"user\"}}}",
+                "{\"timestamp\":\"2026-12-12T00:21:35.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"item_completed\",\"item\":{\"type\":\"UserMessage\"}}}",
+                "{\"timestamp\":\"2026-12-12T00:24:41.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"turn_aborted\",\"turn_id\":\"a\",\"reason\":\"interrupted\"}}",
+                "{\"timestamp\":\"2026-12-12T00:24:41.100Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"b\",\"turn_attribution\":{\"turn_id\":\"b\",\"turn_trigger\":\"daemon_recovery\"}}}",
+                "{\"timestamp\":\"2026-12-12T00:42:32.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"b\"}}"));
+        Map<String, Object> m = MetricsBuilder.build(new CodexLogParser().parse(List.of(f)), List.of(), "codex");
+        Map<?, ?> time = (Map<String, Object>) m.get("time");
+        // 3분 8초(사용자 턴) + 17분 50.9초(이어받은 턴)
+        assertThat(time.get("agentWorkSeconds")).isEqualTo(188.0 + 1070.9);
+        Map<?, ?> interaction = (Map<String, Object>) m.get("interaction");
+        assertThat(interaction.get("rework")).isEqualTo(0L);
+        assertThat(interaction.get("interventions")).isEqualTo(0);
+    }
+
+    @Test
+    void codexWithoutAnyRecognizedTurnStaysNotCollectedWithReason() throws Exception {
+        Path f = tmp.resolve("rollout-unknown-only.jsonl");
+        Files.writeString(f, String.join("\n",
+                "{\"timestamp\":\"2026-12-12T11:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"s3\",\"cwd\":\"C:\\\\lab\\\\ws\"}}",
+                "{\"timestamp\":\"2026-12-12T11:00:00.100Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"x1\",\"turn_attribution\":{\"turn_id\":\"x1\",\"turn_trigger\":\"future_trigger\"}}}",
+                "{\"timestamp\":\"2026-12-12T11:00:30.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"x1\"}}"));
+        Map<String, Object> m = MetricsBuilder.build(new CodexLogParser().parse(List.of(f)), List.of(), "codex");
+        Map<String, Object> time = (Map<String, Object>) m.get("time");
+        assertThat(time.get("status")).isEqualTo("NOT_COLLECTED");
+        assertThat(time).doesNotContainKey("agentWorkSeconds");
+        assertThat((List<String>) m.get("warnings")).anyMatch(w -> w.contains("future_trigger"));
+    }
+
     @Test
     void usageResetIsNotComparableAndMissingIsNotZero() {
         var samples = List.of(

@@ -181,11 +181,24 @@ class LabFlowTest {
                 .param("stability", "4").param("satisfaction", "4")).andExpect(status().isBadRequest());
 
         // 화면 렌더링: 실행·비교·대시보드·벤치마크·소스
+        // 과정 분석(Skill·도구 호출·위임 집계)은 화면에 표시하지 않는다. 수집한 원본 측정값은 보존한다(아래 metrics 검증).
         mvc.perform(get("/runs/" + a1.id())).andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("hansam:implementation")));
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("hansam:implementation"))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("과정 분석"))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("도구 호출"))));
         mvc.perform(get("/compare").param("benchmark", "tower-defense").param("left", "" + a1.id()).param("right", "" + b1.id()))
                 .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("미수집")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("gpt-review")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("gpt-review")))
+                // 좌우 대응 영역은 같은 행에 배치한다. 과정 분석은 표시하지 않는다.
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("pair-cell")))
+                // 행마다 왼쪽·오른쪽 셀이 짝을 이룬다(한쪽만 있으면 그리드 열이 어긋난다).
+                .andExpect(result -> {
+                    String html = result.getResponse().getContentAsString();
+                    assertThat(java.util.regex.Pattern.compile("pair-cell[^\"]*side-left").matcher(html).results().count())
+                            .isEqualTo(java.util.regex.Pattern.compile("pair-cell[^\"]*side-right").matcher(html).results().count());
+                })
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("과정 분석"))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("도구 호출"))));
         // 과제를 바꿔도 선택한 실험·회차는 유지하고, 대응 실행이 없으면 다른 실행을 고르지 않고 없음으로 표시한다.
         mvc.perform(get("/compare").param("benchmark", "traffic-sim").param("left", "" + a1.id()).param("right", "" + b1.id()))
                 .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("이 과제의 실행 없음")));

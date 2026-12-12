@@ -150,7 +150,6 @@ public class Fmt {
                 List.of("입력 토큰", "tokens.input", "metrics", "num"),
                 List.of("5시간 사용률 변화(%p)", "usage.fiveHour.deltaPp", "metrics", "num"),
                 List.of("주간 사용률 변화(%p)", "usage.weekly.deltaPp", "metrics", "num"),
-                List.of("도구 호출", "process.toolCalls", "metrics", "num"),
                 List.of("요구사항 충족률(%)", "requirementRate", "summary", "num"),
                 List.of("공통 테스트 통과율(%)", "commonPassRate", "summary", "num"));
     }

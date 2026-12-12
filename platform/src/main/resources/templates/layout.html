@@ -17,7 +17,7 @@
     <a th:href="@{/compare}" th:classappend="${active == 'compare'} ? 'on'">결과 비교</a>
   </nav>
 </header>
-<div th:fragment="flash">
+<div th:fragment="flash" data-flash>
   <p class="flash good" th:if="${message}" th:text="${message}"></p>
   <p class="flash bad" th:if="${error}" th:text="${error}"></p>
 </div>
