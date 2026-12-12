@@ -23,7 +23,7 @@ import tools.jackson.databind.JsonNode;
  * <ul>
  * <li>토큰: 세션별 마지막 token_count.info.total_token_usage 합계</li>
  * <li>사용률: token_count.rate_limits.primary(5시간)·secondary(주간) used_percent, resets_at</li>
- * <li>사용자 턴: task_started의 turn_trigger = user(현재) 또는 composer·exec(이전), 종료는 같은 turn_id의 task_complete/turn_aborted</li>
+ * <li>사용자 턴: task_started의 turn_trigger = user(현재) 또는 composer·exec(이전). 중단된 턴을 이어받는 daemon_recovery도 작업 시간에 포함한다. 종료는 같은 turn_id의 task_complete/turn_aborted</li>
  * <li>사용자 메시지: item_completed(UserMessage), 구형 로그는 event_msg user_message</li>
  * <li>도구: response_item function_call·custom_tool_call·local_shell_call·web_search_call, 위임: spawn_agent</li>
  * <li>Skill: 도구 입력·명령에서 SKILL.md 경로 읽기를 감지(Codex 로그에 Skill 전용 이벤트가 없음)</li>
@@ -34,6 +34,11 @@ public class CodexLogParser {
     static final Pattern SKILL_PATH = Pattern.compile("([A-Za-z0-9_.:-]+)[\\\\/]+SKILL\\.md");
     /** 사용자가 시작한 턴의 turn_trigger. composer·exec는 이전 Codex, user는 현재 Codex(codex-tui)가 기록한다. */
     private static final Set<String> USER_TURN_TRIGGERS = Set.of("user", "composer", "exec");
+    /**
+     * 사용자 요청을 이어서 처리하는 턴. 서버 재시작 등으로 중단된 사용자 턴을 Codex가 이어받아(daemon_recovery) 같은 요청의 작업을 계속하므로
+     * 에이전트 작업 시간에는 포함하되, 사용자가 새로 시작한 턴이 아니므로 재작업으로 세지 않는다.
+     */
+    private static final Set<String> CONTINUATION_TURN_TRIGGERS = Set.of("daemon_recovery");
     /** 사용자 입력이 아니라 에이전트 내부 동작으로 시작한 턴(자동 검토)이라 작업 시간에 넣지 않는다. */
     private static final Set<String> NON_USER_TURN_TRIGGERS = Set.of("guardian_review");
     private static final Set<String> DELEGATION_TOOLS = Set.of("spawn_agent");
@@ -77,6 +82,7 @@ public class CodexLogParser {
         Instant last = null;
         JsonNode lastTotal = null;
         Map<String, Instant> openTurns = new HashMap<>();
+        Set<String> continuationTurns = new HashSet<>();
         boolean legacyUserMessages = false;
         List<Instant> legacy = new ArrayList<>();
         // 하위 에이전트(자동 검토 guardian, spawn_agent) 세션은 부모와 cwd가 같다. 토큰·도구 사용은 포함하되
@@ -139,17 +145,22 @@ public class CodexLogParser {
                         String trigger = attribution.path("turn_trigger").asString(null);
                         if (subagent) {
                             // 하위 에이전트 세션의 턴은 사용자 입력이 아니다.
-                        } else if (isUserTurnTrigger(trigger)) {
-                            openTurns.put(p.path("turn_id").asString(attribution.path("turn_id").asString("?")), at);
+                        } else if (isUserTurnTrigger(trigger) || CONTINUATION_TURN_TRIGGERS.contains(trigger)) {
+                            String turnId = p.path("turn_id").asString(attribution.path("turn_id").asString("?"));
+                            openTurns.put(turnId, at);
+                            if (!isUserTurnTrigger(trigger)) {
+                                continuationTurns.add(turnId);
+                            }
                         } else if (!NON_USER_TURN_TRIGGERS.contains(trigger) && unknownTriggers.add(trigger)) {
                             // 새 Codex 버전이 trigger 이름을 바꾸면 작업 시간이 조용히 사라진다. 제외한 사실을 경고로 남긴다.
                             log.warnings.add("알 수 없는 Codex 턴 trigger '" + trigger + "'의 턴은 에이전트 작업 시간에서 제외했습니다: " + file.getFileName());
                         }
                     }
                     case "task_complete", "turn_aborted" -> {
-                        Instant start = openTurns.remove(p.path("turn_id").asString("?"));
+                        String turnId = p.path("turn_id").asString("?");
+                        Instant start = openTurns.remove(turnId);
                         if (start != null && at != null) {
-                            log.turns.add(new ParsedLog.Turn(start, at));
+                            log.turns.add(new ParsedLog.Turn(start, at, !continuationTurns.contains(turnId)));
                         }
                     }
                     case "item_completed" -> handleItem(p.path("item"), at, log, subagent);
@@ -170,9 +181,10 @@ public class CodexLogParser {
                 }
             }
         }
-        for (Instant start : openTurns.values()) {
+        for (Map.Entry<String, Instant> open : openTurns.entrySet()) {
+            Instant start = open.getValue();
             if (start != null && last != null) {
-                log.turns.add(new ParsedLog.Turn(start, last));
+                log.turns.add(new ParsedLog.Turn(start, last, !continuationTurns.contains(open.getKey())));
                 log.warnings.add("종료 이벤트가 없는 Codex 턴을 파일 마지막 기록 시각으로 마감: " + file.getFileName());
             }
         }

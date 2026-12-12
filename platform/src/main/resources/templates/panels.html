@@ -227,7 +227,7 @@
 </form>
 
 <!-- 세션 연결 결과 -->
-<section th:fragment="sessionLink(v)" class="panel" th:if="${v.collection() != null}" th:with="m=${v.metrics()}">
+<section th:fragment="sessionLink(v)" class="panel" id="session-link" th:if="${v.collection() != null}" th:with="m=${v.metrics()}">
   <h3>세션 연결 결과 <span th:replace="~{layout :: chip(${v.collection().status()})}"></span></h3>
   <dl class="kv">
     <dt>식별 방법</dt>
@@ -267,7 +267,7 @@
     <button class="btn small" type="submit" th:text="${v.previewRunning()} ? '다시 빌드·실행' : 'Docker로 실행'"></button> <span data-form-status class="form-status small" role="status"></span>
   </form>
   <form th:if="${v.preview() != null and (v.previewRunning() or v.preview().status().name() == 'FAILED')}" method="post" th:action="@{/runs/{id}/preview/stop(id=${v.run().id()})}" class="inline" data-async>
-    <input type="hidden" name="back" th:value="${back}"><button class="btn small" type="submit">중지</button>
+    <input type="hidden" name="back" th:value="${back}"><button class="btn small" type="submit">중지</button> <span data-form-status class="form-status small" role="status"></span>
   </form>
   <pre class="log" th:if="${v.preview() != null and v.preview().status().name() == 'FAILED'}" th:text="${v.preview().message()}"></pre>
   <iframe th:if="${v.previewRunning()}" th:src="${v.preview().url()}" title="결과물" loading="lazy"></iframe>

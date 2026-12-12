@@ -115,10 +115,10 @@
 
   <section th:replace="~{panels :: efficiency(${v})}"></section>
   <section th:replace="~{panels :: sessionLink(${v})}"></section>
-  <section th:if="${v.metrics() != null and v.metrics()['delegatedSessions'] != null}"
+  <section id="delegated" th:if="${v.metrics() != null and v.metrics()['delegatedSessions'] != null}"
            th:insert="~{panels :: delegated(${v.metrics()})}"></section>
 
-  <section class="panel" th:if="${v.collection() != null}">
+  <section class="panel" id="sources" th:if="${v.collection() != null}">
     <h3>수집 원본</h3>
     <p class="small muted">수집 <span th:text="${@fmt.time(v.collection().collectedAt())}"></span> · <a th:href="@{/runs/{id}/source(id=${v.run().id()})}">소스 보기</a></p>
     <table class="compact">

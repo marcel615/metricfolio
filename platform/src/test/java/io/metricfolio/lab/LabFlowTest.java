@@ -191,6 +191,12 @@ class LabFlowTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("gpt-review")))
                 // 좌우 대응 영역은 같은 행에 배치한다. 과정 분석은 표시하지 않는다.
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("pair-cell")))
+                // 행마다 왼쪽·오른쪽 셀이 짝을 이룬다(한쪽만 있으면 그리드 열이 어긋난다).
+                .andExpect(result -> {
+                    String html = result.getResponse().getContentAsString();
+                    assertThat(java.util.regex.Pattern.compile("pair-cell[^\"]*side-left").matcher(html).results().count())
+                            .isEqualTo(java.util.regex.Pattern.compile("pair-cell[^\"]*side-right").matcher(html).results().count());
+                })
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("과정 분석"))))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("도구 호출"))));
         // 과제를 바꿔도 선택한 실험·회차는 유지하고, 대응 실행이 없으면 다른 실행을 고르지 않고 없음으로 표시한다.

@@ -80,17 +80,22 @@ class LogParserTest {
                 // 자동 검토(guardian)는 에이전트 작업 시간에 넣지 않는다.
                 "{\"timestamp\":\"2026-12-12T10:58:40.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"g1\",\"turn_attribution\":{\"turn_id\":\"g1\",\"turn_trigger\":\"guardian_review\"}}}",
                 "{\"timestamp\":\"2026-12-12T10:58:50.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"g1\"}}",
+                // 중단된 사용자 턴을 이어받는 daemon_recovery는 같은 요청의 작업이므로 작업 시간에 포함한다(재작업은 아님).
+                "{\"timestamp\":\"2026-12-12T11:00:00.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"r1\",\"turn_attribution\":{\"turn_id\":\"r1\",\"turn_trigger\":\"daemon_recovery\"}}}",
+                "{\"timestamp\":\"2026-12-12T11:00:30.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"r1\"}}",
                 // 알 수 없는 trigger는 조용히 버리지 않고 제외했다는 경고를 남긴다.
-                "{\"timestamp\":\"2026-12-12T11:00:00.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"x1\",\"turn_attribution\":{\"turn_id\":\"x1\",\"turn_trigger\":\"daemon_recovery\"}}}",
-                "{\"timestamp\":\"2026-12-12T11:00:30.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"x1\"}}"));
+                "{\"timestamp\":\"2026-12-12T11:10:00.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"x1\",\"turn_attribution\":{\"turn_id\":\"x1\",\"turn_trigger\":\"future_trigger\"}}}",
+                "{\"timestamp\":\"2026-12-12T11:10:30.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"x1\"}}"));
 
         ParsedLog log = new CodexLogParser().parse(List.of(f));
         Map<String, Object> m = MetricsBuilder.build(log, List.of(), "codex");
 
         Map<?, ?> time = (Map<String, Object>) m.get("time");
         assertThat(time.get("status")).isEqualTo("COLLECTED");
-        assertThat(time.get("agentWorkSeconds")).isEqualTo(119.212); // 10:56:32.788 ~ 10:58:32.000
-        assertThat(log.warnings).anyMatch(w -> w.contains("daemon_recovery"));
+        assertThat(time.get("agentWorkSeconds")).isEqualTo(149.212); // user 10:56:32.788~10:58:32.000 + daemon_recovery 30초
+        assertThat(log.warnings).anyMatch(w -> w.contains("future_trigger")).noneMatch(w -> w.contains("daemon_recovery"));
+        // daemon_recovery는 사용자가 새로 시작한 턴이 아니므로 재작업으로 세지 않는다.
+        assertThat(log.turns).filteredOn(ParsedLog.Turn::userInitiated).hasSize(1);
         assertThat(log.warnings).noneMatch(w -> w.contains("guardian_review"));
     }
 
