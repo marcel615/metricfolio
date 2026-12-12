@@ -68,6 +68,46 @@ class LogParserTest {
         assertThat(process.get("toolCalls")).isEqualTo(2);
     }
 
+    /** 최신 Codex(codex-tui)는 사용자 턴의 turn_trigger를 "user"로 기록한다. 실제 로그의 이벤트 모양을 그대로 따른다. */
+    @Test
+    void codexUserTriggerTurnsAreCollectedAndUnknownTriggersAreReportedNotDropped() throws Exception {
+        Path f = tmp.resolve("rollout-user-trigger.jsonl");
+        Files.writeString(f, String.join("\n",
+                "{\"timestamp\":\"2026-12-12T10:56:32.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"s2\",\"cwd\":\"C:\\\\lab\\\\ws\",\"thread_source\":\"user\",\"originator\":\"codex-tui\"}}",
+                "{\"timestamp\":\"2026-12-12T10:56:32.788Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_attribution\":{\"turn_id\":\"u1\",\"turn_trigger\":\"user\",\"parent_turn_id\":null,\"root_turn_id\":\"u1\"},\"turn_id\":\"u1\",\"root_turn_id\":\"u1\",\"started_at\":1797072992}}",
+                "{\"timestamp\":\"2026-12-12T10:56:34.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"item_completed\",\"item\":{\"type\":\"UserMessage\"}}}",
+                "{\"timestamp\":\"2026-12-12T10:58:32.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"u1\",\"root_turn_id\":\"u1\",\"started_at\":1797072992,\"completed_at\":1797073112,\"duration_ms\":120000}}",
+                // 자동 검토(guardian)는 에이전트 작업 시간에 넣지 않는다.
+                "{\"timestamp\":\"2026-12-12T10:58:40.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"g1\",\"turn_attribution\":{\"turn_id\":\"g1\",\"turn_trigger\":\"guardian_review\"}}}",
+                "{\"timestamp\":\"2026-12-12T10:58:50.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"g1\"}}",
+                // 알 수 없는 trigger는 조용히 버리지 않고 제외했다는 경고를 남긴다.
+                "{\"timestamp\":\"2026-12-12T11:00:00.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"x1\",\"turn_attribution\":{\"turn_id\":\"x1\",\"turn_trigger\":\"daemon_recovery\"}}}",
+                "{\"timestamp\":\"2026-12-12T11:00:30.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"x1\"}}"));
+
+        ParsedLog log = new CodexLogParser().parse(List.of(f));
+        Map<String, Object> m = MetricsBuilder.build(log, List.of(), "codex");
+
+        Map<?, ?> time = (Map<String, Object>) m.get("time");
+        assertThat(time.get("status")).isEqualTo("COLLECTED");
+        assertThat(time.get("agentWorkSeconds")).isEqualTo(119.212); // 10:56:32.788 ~ 10:58:32.000
+        assertThat(log.warnings).anyMatch(w -> w.contains("daemon_recovery"));
+        assertThat(log.warnings).noneMatch(w -> w.contains("guardian_review"));
+    }
+
+    @Test
+    void codexWithoutAnyRecognizedTurnStaysNotCollectedWithReason() throws Exception {
+        Path f = tmp.resolve("rollout-unknown-only.jsonl");
+        Files.writeString(f, String.join("\n",
+                "{\"timestamp\":\"2026-12-12T11:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"s3\",\"cwd\":\"C:\\\\lab\\\\ws\"}}",
+                "{\"timestamp\":\"2026-12-12T11:00:00.100Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"x1\",\"turn_attribution\":{\"turn_id\":\"x1\",\"turn_trigger\":\"future_trigger\"}}}",
+                "{\"timestamp\":\"2026-12-12T11:00:30.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"x1\"}}"));
+        Map<String, Object> m = MetricsBuilder.build(new CodexLogParser().parse(List.of(f)), List.of(), "codex");
+        Map<String, Object> time = (Map<String, Object>) m.get("time");
+        assertThat(time.get("status")).isEqualTo("NOT_COLLECTED");
+        assertThat(time).doesNotContainKey("agentWorkSeconds");
+        assertThat((List<String>) m.get("warnings")).anyMatch(w -> w.contains("future_trigger"));
+    }
+
     @Test
     void usageResetIsNotComparableAndMissingIsNotZero() {
         var samples = List.of(

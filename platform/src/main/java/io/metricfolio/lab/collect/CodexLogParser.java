@@ -23,7 +23,7 @@ import tools.jackson.databind.JsonNode;
  * <ul>
  * <li>토큰: 세션별 마지막 token_count.info.total_token_usage 합계</li>
  * <li>사용률: token_count.rate_limits.primary(5시간)·secondary(주간) used_percent, resets_at</li>
- * <li>사용자 턴: task_started의 turn_trigger = composer 또는 exec, 종료는 같은 turn_id의 task_complete/turn_aborted</li>
+ * <li>사용자 턴: task_started의 turn_trigger = user(현재) 또는 composer·exec(이전), 종료는 같은 turn_id의 task_complete/turn_aborted</li>
  * <li>사용자 메시지: item_completed(UserMessage), 구형 로그는 event_msg user_message</li>
  * <li>도구: response_item function_call·custom_tool_call·local_shell_call·web_search_call, 위임: spawn_agent</li>
  * <li>Skill: 도구 입력·명령에서 SKILL.md 경로 읽기를 감지(Codex 로그에 Skill 전용 이벤트가 없음)</li>
@@ -32,6 +32,10 @@ import tools.jackson.databind.JsonNode;
 public class CodexLogParser {
 
     static final Pattern SKILL_PATH = Pattern.compile("([A-Za-z0-9_.:-]+)[\\\\/]+SKILL\\.md");
+    /** 사용자가 시작한 턴의 turn_trigger. composer·exec는 이전 Codex, user는 현재 Codex(codex-tui)가 기록한다. */
+    private static final Set<String> USER_TURN_TRIGGERS = Set.of("user", "composer", "exec");
+    /** 사용자 입력이 아니라 에이전트 내부 동작으로 시작한 턴(자동 검토)이라 작업 시간에 넣지 않는다. */
+    private static final Set<String> NON_USER_TURN_TRIGGERS = Set.of("guardian_review");
     private static final Set<String> DELEGATION_TOOLS = Set.of("spawn_agent");
     private static final Set<String> TOOL_CALL_TYPES = Set.of("function_call", "custom_tool_call", "local_shell_call", "web_search_call");
 
@@ -79,6 +83,7 @@ public class CodexLogParser {
         // 그 안의 지시 메시지와 턴은 사용자 입력이 아니므로 개입·작업 시간에 넣지 않는다.
         boolean subagent = false;
         boolean hasSessionHeader = false;
+        Set<String> unknownTriggers = new HashSet<>();
         long historyStart = 0;
         int userMessagesBefore = log.userMessages.size();
         for (String line : lines) {
@@ -132,8 +137,13 @@ public class CodexLogParser {
                     case "task_started" -> {
                         JsonNode attribution = p.path("turn_attribution");
                         String trigger = attribution.path("turn_trigger").asString(null);
-                        if (!subagent && (trigger == null || "composer".equals(trigger) || "exec".equals(trigger))) {
+                        if (subagent) {
+                            // 하위 에이전트 세션의 턴은 사용자 입력이 아니다.
+                        } else if (isUserTurnTrigger(trigger)) {
                             openTurns.put(p.path("turn_id").asString(attribution.path("turn_id").asString("?")), at);
+                        } else if (!NON_USER_TURN_TRIGGERS.contains(trigger) && unknownTriggers.add(trigger)) {
+                            // 새 Codex 버전이 trigger 이름을 바꾸면 작업 시간이 조용히 사라진다. 제외한 사실을 경고로 남긴다.
+                            log.warnings.add("알 수 없는 Codex 턴 trigger '" + trigger + "'의 턴은 에이전트 작업 시간에서 제외했습니다: " + file.getFileName());
                         }
                     }
                     case "task_complete", "turn_aborted" -> {
@@ -179,6 +189,10 @@ public class CodexLogParser {
             log.reasoningTokens += lastTotal.path("reasoning_output_tokens").asLong(0);
         }
         log.sessions.add(new ParsedLog.Session(file.getFileName().toString(), sessionId, subagent ? "subagent" : "session", first, last));
+    }
+
+    static boolean isUserTurnTrigger(String trigger) {
+        return trigger == null || USER_TURN_TRIGGERS.contains(trigger);
     }
 
     static boolean isSubagent(JsonNode meta) {

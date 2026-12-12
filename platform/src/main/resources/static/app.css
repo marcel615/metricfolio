@@ -60,6 +60,8 @@ th { font-size: .84rem; color: var(--muted); font-weight: 600; background: var(-
 tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover td { background: rgba(255, 255, 255, .02); }
 table.compact td, table.compact th { padding: 6px 8px; font-size: .92rem; }
+/* 의견처럼 긴 내용이 있어도 항목 이름 열이 글자 단위로 좁아지지 않게 단어 단위로만 줄바꿈한다. */
+table.compact td:first-child, table.compact th:first-child { word-break: keep-all; }
 tbody th { background: var(--surface); color: var(--text); font-size: .95rem; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
 .kv dt { color: var(--muted); font-size: .92rem; }
@@ -132,12 +134,22 @@ details summary { cursor: pointer; color: var(--accent); }
 .versus th:first-child { width: 28%; }
 .versus td:nth-child(2), .versus td:nth-child(3) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .versus .bar { width: clamp(90px, 12vw, 220px); }
-main:has(.versus) .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.side > h2 { margin-top: 8px; }
+/* 좌우 대응 영역은 한 행에 놓아 긴 쪽에 높이를 맞춘다. 짧은 쪽 카드는 같은 높이로 늘어나 하단 여백이 생긴다. */
+.pair-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); align-items: stretch; margin-bottom: var(--gap); }
+.pair-head h2 { margin: 8px 0 0; }
+.pair-cell { display: flex; flex-direction: column; min-width: 0; }
+.pair-cell > .panel { flex: 1 1 auto; margin-bottom: 0; }
+.pair-cell > section:not(.panel) { flex: 1 1 auto; display: flex; flex-direction: column; }
+.pair-cell > section:not(.panel) > .panel { flex: 1 1 auto; margin-bottom: 0; }
 .preview iframe { width: 100%; height: clamp(520px, 68vh, 860px); border: 1px solid var(--line); border-radius: var(--radius-sm); margin-top: 10px; background: #fff; }
 
 @media (max-width: 1100px) {
-  main:has(.versus) .cols { grid-template-columns: 1fr; }
+  /* 한 열로 쌓을 때는 왼쪽 실행 전체 다음에 오른쪽 실행을 둔다. */
+  .pair-grid { grid-template-columns: 1fr; }
+  .pair-grid .side-left.pair-head { order: 0; }
+  .pair-grid .side-left.pair-cell { order: 1; }
+  .pair-grid .side-right.pair-head { order: 2; }
+  .pair-grid .side-right.pair-cell { order: 3; }
 }
 @media (max-width: 720px) {
   :root { font-size: 15px; --pad: 16px; --gap: 16px; }
@@ -163,3 +175,9 @@ main:has(.versus) .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .hidden-copy { display: none; }
 details.optional { margin-top: 1rem; }
 td.actions { text-align: right; white-space: nowrap; }
+
+/* 비동기 저장·실행 결과 표시 */
+.form-status { margin-left: 8px; }
+.form-status:empty { display: none; }
+.form-status.good { color: var(--good); }
+.form-status.bad { color: var(--bad); }
