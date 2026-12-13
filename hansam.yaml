@@ -7,9 +7,7 @@ specs:
   requirements: specs/requirements.md
   contracts:
     analytics: specs/analytics-spec.md
-    api: specs/openapi.yaml
-    authentication: specs/auth-policy.md
-    erd: specs/schema.dbml
+    data: specs/data-contracts.md
     ui: specs/ui-spec.md
 
 jira:
